@@ -9,9 +9,8 @@
 
 ## ▶ Next step
 
-1. Shared multi-stage Dockerfile (non-root, healthcheck) for api + workers.
-2. `infra/compose/compose.base.yml` + `compose.dev.yml` with the `core` profile (postgres, pgbouncer, redis, minio, mailpit); then add a Redis integration test for workers.
-3. Then the observability profile, then CI.
+1. `infra/compose/compose.base.yml` + `compose.dev.yml` with the `core` profile (postgres, pgbouncer, redis, minio, mailpit); then add a Redis integration test for workers. Set `HEALTH_PORT` per service (api 3000, workers 3100).
+2. Then the observability profile, then CI.
 
 ## ❓ Open questions
 
@@ -34,7 +33,7 @@
 - [x] `packages/observability`: pino logger (redaction + trace ids), OpenTelemetry setup, Prometheus metrics helper (rejects unbounded labels)
 - [x] `apps/api`: NestJS (Fastify) + `/healthz`, `/readyz`, `/metrics`, request-id propagation, safe request logs, graceful shutdown
 - [x] `apps/workers`: BullMQ hello-world worker (job logs with `job_id`, queue metrics, `/metrics` + `/healthz`, SIGTERM drain; verified against real Redis)
-- [ ] Shared multi-stage Dockerfile (non-root, healthcheck)
+- [x] Shared multi-stage Dockerfile (`infra/docker/Dockerfile`, `--build-arg APP=api|workers`; non-root, healthcheck, exec-form CMD; verified healthy + clean SIGTERM)
 - [ ] `infra/compose/compose.base.yml` + `compose.dev.yml`: postgres, pgbouncer, redis, minio, mailpit (`core` profile)
 - [ ] Observability profile: prometheus, grafana, loki, alloy, tempo (+ provisioned dashboards)
 - [ ] GitHub Actions CI: lint, typecheck, unit tests, Docker build, gitleaks, Trivy, Semgrep
@@ -112,3 +111,4 @@
 | 2026-12-21 | develop                      | Planning finished. Repo bootstrapped: README, CLAUDE.md, docs (PLAN/PROGRESS/DECISIONS), CONTRIBUTING, PR template, `/start` and `/wrap` commands. `main` fast-forwarded as the baseline                                                | Start M0 (see Next step)                      |
 | 2026-12-21 | feature/m0-monorepo-scaffold | Monorepo scaffold (pnpm, Turborepo, TS 6, ESLint, Prettier, Vitest); packages config + observability; NestJS api with health, metrics, safe logging and graceful shutdown. 14 tests green. Decisions: Better Auth, Node 26, repo public | Workers + Dockerfile + compose `core` profile |
 | 2026-12-21 | feature/m0-monorepo-scaffold | Committed scaffold (`22ed036`). Added `apps/workers`: BullMQ `hello` queue, zod-validated payload, job/queue metrics, health + metrics server, graceful drain. 6 unit tests green; live-checked with Redis in Docker | Dockerfile + compose `core` profile |
+| 2026-12-21 | feature/m0-monorepo-scaffold | Committed workers (`ce248b6`). Added shared multi-stage Dockerfile + `.dockerignore`; api and workers images build, run non-root, report healthy and stop cleanly. Note: Node 26 has no corepack, so pnpm is installed with npm | Compose `core` profile |
