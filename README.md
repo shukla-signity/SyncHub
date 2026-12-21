@@ -12,13 +12,13 @@ SyncHub is a multi-tenant SaaS platform for e-commerce businesses. It connects S
 
 A typical online store uses:
 
-| Tool | Used for |
-|---|---|
-| Shopify | Products and orders |
-| Stripe | Payments |
-| Zendesk / Freshdesk | Customer support |
-| HubSpot | CRM / customer info |
-| Google Sheets | Manual reports |
+| Tool                | Used for            |
+| ------------------- | ------------------- |
+| Shopify             | Products and orders |
+| Stripe              | Payments            |
+| Zendesk / Freshdesk | Customer support    |
+| HubSpot             | CRM / customer info |
+| Google Sheets       | Manual reports      |
 
 Each tool holds its own copy of the same customer. Staff copy data between them by hand, the copies drift out of sync, and nobody sees a customer's full picture.
 
@@ -84,17 +84,17 @@ Full design: [docs/PLAN.md](docs/PLAN.md).
 
 ## Tech stack (free and open source to start)
 
-| Layer | Choice |
-|---|---|
-| Language | TypeScript (Node 22 LTS), pnpm + Turborepo monorepo |
-| Backend / Frontend | NestJS / Next.js + Tailwind + shadcn/ui |
-| Database | PostgreSQL 16 (Drizzle ORM, RLS, pg_partman) |
-| Queue / cache | Redis + BullMQ |
-| Object storage | MinIO (S3-compatible) |
-| Auth | Better Auth or Keycloak (to be decided) |
-| Infrastructure | **Docker / Docker Compose everywhere**, Cloudflare Tunnel |
-| Observability | OpenTelemetry, Prometheus, Grafana, Loki, Tempo, GlitchTip, Uptime Kuma |
-| CI/CD | GitHub Actions + GitHub Container Registry |
+| Layer              | Choice                                                                  |
+| ------------------ | ----------------------------------------------------------------------- |
+| Language           | TypeScript (Node 26 LTS), pnpm + Turborepo monorepo                     |
+| Backend / Frontend | NestJS / Next.js + Tailwind + shadcn/ui                                 |
+| Database           | PostgreSQL 16 (Drizzle ORM, RLS, pg_partman)                            |
+| Queue / cache      | Redis + BullMQ                                                          |
+| Object storage     | MinIO (S3-compatible)                                                   |
+| Auth               | Better Auth                                                             |
+| Infrastructure     | **Docker / Docker Compose everywhere**, Cloudflare Tunnel               |
+| Observability      | OpenTelemetry, Prometheus, Grafana, Loki, Tempo, GlitchTip, Uptime Kuma |
+| CI/CD              | GitHub Actions + GitHub Container Registry                              |
 
 ## Repository layout (target)
 
@@ -109,7 +109,7 @@ docs/       PLAN.md, PROGRESS.md, DECISIONS.md, runbooks/
 
 > The code doesn't exist yet. These commands will work once milestone M0 is done.
 
-**Prerequisites:** Docker + Docker Compose, Node 22 LTS, pnpm.
+**Prerequisites:** Docker + Docker Compose, Node 26 LTS (`nvm use`), pnpm 10.
 
 ```bash
 git clone https://github.com/shukla-signity/SyncHub.git
@@ -123,27 +123,27 @@ pnpm dev
 
 ## Branching model
 
-| Branch | Purpose |
-|---|---|
-| `main` | Production-ready code. Changes arrive only through release merges from `develop`, or `hotfix/*`. Tagged `vX.Y.Z` |
-| `develop` | Integration branch. Every feature is merged here first |
-| `feature/<milestone>-<desc>` | New work, branched from `develop`, merged back by PR |
-| `hotfix/<desc>` | Urgent production fix, branched from `main`, merged into both `main` and `develop` |
+| Branch                       | Purpose                                                                                                          |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `main`                       | Production-ready code. Changes arrive only through release merges from `develop`, or `hotfix/*`. Tagged `vX.Y.Z` |
+| `develop`                    | Integration branch. Every feature is merged here first                                                           |
+| `feature/<milestone>-<desc>` | New work, branched from `develop`, merged back by PR                                                             |
+| `hotfix/<desc>`              | Urgent production fix, branched from `main`, merged into both `main` and `develop`                               |
 
 Details: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roadmap
 
-| Milestone | Scope |
-|---|---|
-| M0 | Foundations: monorepo, Docker Compose stack, CI, observability |
-| M1 | Tenancy and auth: RLS, RBAC, audit log, API keys |
-| M2 | Connector SDK, OAuth, webhook ingestion, outbox |
-| M3 | Shopify backfill + unified model + Customer 360 v1 |
-| M4 | Stripe + identity resolution |
-| M5 | HubSpot + Sheets write-back, mappings, sync log, DLQ |
-| M6 | Hardening: reconciliation, alerts, SLOs, GDPR, load and chaos tests → **MVP** |
-| M7–M9 | Zendesk, rules, billing, admin, analytics, more connectors, public API, AI |
+| Milestone | Scope                                                                         |
+| --------- | ----------------------------------------------------------------------------- |
+| M0        | Foundations: monorepo, Docker Compose stack, CI, observability                |
+| M1        | Tenancy and auth: RLS, RBAC, audit log, API keys                              |
+| M2        | Connector SDK, OAuth, webhook ingestion, outbox                               |
+| M3        | Shopify backfill + unified model + Customer 360 v1                            |
+| M4        | Stripe + identity resolution                                                  |
+| M5        | HubSpot + Sheets write-back, mappings, sync log, DLQ                          |
+| M6        | Hardening: reconciliation, alerts, SLOs, GDPR, load and chaos tests → **MVP** |
+| M7–M9     | Zendesk, rules, billing, admin, analytics, more connectors, public API, AI    |
 
 Live status: [docs/PROGRESS.md](docs/PROGRESS.md).
 

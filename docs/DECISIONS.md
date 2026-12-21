@@ -6,37 +6,44 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
 ---
 
 ### ADR-001: Multi-tenancy with a shared database, shared schema and Row-Level Security
+
 - **Status:** Accepted (2026-12-21)
 - **Decision:** a single PostgreSQL database. Every tenant table has `tenant_id`, and RLS policies apply `current_setting('app.tenant_id')`.
 - **Why:** cheap, simple, and scales to thousands of tenants. RLS still protects data when application code has a bug. Large tenants can move to their own database later (`tenants.db_shard`).
 
 ### ADR-002: Free and open-source services first
+
 - **Status:** Accepted (2026-12-21)
 - **Decision:** self-hosted OSS (Postgres, Redis, MinIO, the Grafana stack, GlitchTip, Uptime Kuma) or permanent free tiers (Cloudflare, GitHub Actions). Code uses only standard interfaces (Postgres, Redis, S3 API, OIDC, OTLP).
 - **Why:** zero cost until revenue. Moving to managed services later is a configuration change.
 - **Trade-off:** one VM means no high availability. Uptime is best effort until the first paying tenants.
 
 ### ADR-003: Docker for all infrastructure
+
 - **Status:** Accepted (2026-12-21)
 - **Decision:** Docker Compose for dev, staging and prod (profiles `core`, `observability`, `tools`). The same images are used in every environment. Hardened multi-stage images (non-root, read-only filesystem, healthchecks); the data network is internal.
 - **Why:** reproducible environments, a simple deploy story, and a direct path to ECS or Kubernetes later.
 
 ### ADR-004: TypeScript monorepo (pnpm + Turborepo), NestJS + Next.js
+
 - **Status:** Accepted (2026-12-21)
 - **Decision:** one language across front end, back end and workers.
 - **Why:** shared types and zod schemas, and official SDKs for Shopify, Stripe, HubSpot and Google.
 
 ### ADR-005: PostgreSQL 16 + Drizzle ORM
+
 - **Status:** Accepted (2026-12-21)
 - **Decision:** Drizzle for the typed schema and SQL migrations; RLS policies in SQL migrations; pg_partman for time-partitioned tables.
 - **Why:** close to plain SQL, which RLS, partitioning and raw SQL need.
 
 ### ADR-006: Redis + BullMQ for queues
+
 - **Status:** Accepted (2026-12-21)
 - **Decision:** BullMQ on self-hosted Redis (AOF on). BullMQ Flows handle multi-step jobs. Temporal, SQS or Kafka are considered only at scale.
 - **Why:** retries, backoff, delays, rate limits and DLQ patterns are built in, and it is free.
 
 ### ADR-007: Reliability patterns are required from day one
+
 - **Status:** Accepted (2026-12-21)
 - **Decision:**
   - idempotent upserts `(tenant_id, source, external_id)`,
@@ -48,6 +55,7 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
 - **Why:** these are expensive to retrofit, and they are what makes the system production-grade.
 
 ### ADR-008: Branching model (simplified Git Flow)
+
 - **Status:** Accepted (2026-12-21)
 - **Decision:**
   - `main` is production, with tagged releases.
@@ -56,14 +64,40 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - Commits follow Conventional Commits.
 - **Why:** a clear release flow, and `main` is always deployable.
 
-### ADR-009: Auth provider
-- **Status:** Proposed (open question Q1 in PROGRESS.md)
-- **Options:**
-  - **Better Auth**: an OSS library; organizations, 2FA and RBAC plugins; data in our own Postgres; no extra container.
-  - **Keycloak**: an OSS server; mature OIDC, SAML and SSO; one more heavy container (about 512 MB+ RAM).
-- **Leaning:** Better Auth for the MVP, revisited when enterprise SSO is needed.
+### ADR-009: Auth provider is Better Auth
+
+- **Status:** Accepted (2026-12-21)
+- **Decision:** Better Auth (an OSS library): organizations, 2FA and RBAC plugins, data in our own Postgres, no extra container.
+- **Why:** simplest free option for the MVP. Keycloak will be reconsidered only if enterprise SAML/SSO outgrows Better Auth.
 
 ### ADR-010: Zendesk deferred, Freshdesk as the free support connector
+
 - **Status:** Accepted (2026-12-21)
 - **Decision:** Zendesk moves to P2 (it has only a 14-day trial). Freshdesk's free plan is the first support-tool connector if one is needed earlier.
 - **Why:** it keeps development free.
+
+### ADR-011: Node 26 LTS runtime, TypeScript 6.0, CommonJS output
+
+- **Status:** Accepted (2026-12-21)
+- **Decision:**
+  - Node 26 (the current LTS; pinned in `.nvmrc` and `engines`).
+  - TypeScript pinned to `~6.0`, because typescript-eslint supports only versions below 6.1. TypeScript 7 will be adopted when the ecosystem supports it.
+  - `module`/`moduleResolution` set to `NodeNext`, with packages compiled to CommonJS. NestJS works most smoothly with CommonJS.
+  - The API is built with SWC through the Nest CLI, and Vitest uses `unplugin-swc` so decorator metadata works.
+- **Why:** Node 22 reaches end of life in April 2027. Node 26 has no corepack, so pnpm is installed with `npm i -g pnpm`.
+
+### ADR-012: Public repository
+
+- **Status:** Accepted (2026-12-21)
+- **Decision:** the GitHub repo is public.
+- **Why:** free CodeQL and unlimited Actions minutes. Consequence: never commit secrets; gitleaks will run in CI.
+
+### ADR-013: Request logging hygiene
+
+- **Status:** Accepted (2026-12-21)
+- **Decision:**
+  - Request logs contain only id, method, path (no query string), status and duration.
+  - Headers are never logged.
+  - `/healthz`, `/readyz` and `/metrics` are not logged.
+  - `x-request-id` is propagated (at most 128 characters).
+- **Why:** OAuth callbacks carry `?code=` and webhooks carry signatures, and probe traffic is noise.
