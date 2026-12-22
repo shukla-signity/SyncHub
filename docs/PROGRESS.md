@@ -7,7 +7,7 @@
 
 **M0 – Foundations** (in progress) on branch `feature/m0-monorepo-scaffold`
 
-Done so far: monorepo, config + observability packages, `apps/api`, `apps/workers`, shared Dockerfile, compose `core` + `apps` + `observability` profiles (all verified). Remaining for M0: GitHub Actions CI, Cloudflare Tunnel doc.
+Done so far: monorepo, config + observability packages, `apps/api`, `apps/workers`, shared Dockerfile, compose `core` + `apps` + `observability` profiles (all verified). Remaining for M0: Cloudflare Tunnel doc (CI deferred, ADR-015).
 
 Start the local stack (from the repo root; run `cp .env.example .env` first in a fresh clone): `docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core up -d` (add `--profile apps --build` for api + workers, `--profile observability` for Grafana on http://localhost:3001). Host ports are set in `.env`; Postgres is on 5442 because 5432 is taken on the dev machine.
 
@@ -15,7 +15,7 @@ Working preference: explain the design, the problem it solves and the alternativ
 
 ## ▶ Next step
 
-1. GitHub Actions CI (lint, typecheck, unit tests, Docker build, gitleaks, Trivy, Semgrep); explain the design first, then build. Then the Cloudflare Tunnel doc.
+1. Cloudflare Tunnel doc for local webhook testing, then start M1 (tenancy and auth). CI is deferred (ADR-015).
 2. Add a Redis integration test for workers; check SeaweedFS object-lock support before M2.
 
 ## ❓ Open questions
@@ -42,7 +42,7 @@ Working preference: explain the design, the problem it solves and the alternativ
 - [x] Shared multi-stage Dockerfile (`infra/docker/Dockerfile`, `--build-arg APP=api|workers`; non-root, healthcheck, exec-form CMD; verified healthy + clean SIGTERM)
 - [x] `infra/compose/compose.base.yml` + `compose.dev.yml`: postgres, pgbouncer, redis, SeaweedFS object store (replaces MinIO, ADR-008), mailpit (`core` profile) + `apps` profile (api, workers). All healthy; S3 round-trip verified. Start with `docker compose --env-file .env -f ... --profile core up -d`
 - [x] Observability profile: prometheus, loki, tempo, alloy, grafana (provisioned datasources + overview dashboard; metrics, logs and traces verified end to end; ADR-014)
-- [ ] GitHub Actions CI: lint, typecheck, unit tests, Docker build, gitleaks, Trivy, Semgrep
+- [-] GitHub Actions CI: deferred, local lint/typecheck/test only (ADR-015); revisit before M1
 - [ ] Cloudflare Tunnel for local webhook testing (documented)
 - **Done when:** the api and worker run in Docker with logs, metrics and traces visible in Grafana.
 

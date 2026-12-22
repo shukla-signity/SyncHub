@@ -119,3 +119,12 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - Grafana is fully provisioned (datasources, dashboard) and published on localhost only.
 - **Why:** Promtail is deprecated and cannot take OTLP. One agent replaces two, and a move to Grafana Cloud is a config change.
 - **Consequence:** Alloy mounts the Docker socket read-only. That is fine for dev; staging should use file-based log collection.
+
+### ADR-015: No CI pipeline for now; local checks only
+
+- **Status:** Accepted (2026-12-22)
+- **Decision:**
+  - We do not build GitHub Actions CI. Quality is checked locally with `pnpm lint`, `pnpm typecheck` and `pnpm test` before every commit.
+  - Docker build, gitleaks, Trivy and Semgrep are deferred.
+- **Why:** the project is small and the owner prefers to rely on unit tests, types and lint for now.
+- **Revisit:** before M1 (tenant isolation tests and auth), and before any production deploy. Until then, never commit secrets: the repo is public.
