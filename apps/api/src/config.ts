@@ -15,6 +15,24 @@ export const apiEnvSchema = baseEnvSchema.extend({
   SMTP_URL: z.string().url().default('smtp://localhost:1025'),
   MAIL_FROM: z.string().default('SyncHub <no-reply@synchub.local>'),
   INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(72),
+  /**
+   * Proxies whose X-Forwarded-For is believed (proxy-addr syntax: names or CIDRs, comma-separated).
+   * Default: loopback + private ranges, i.e. the web container on the Docker network. Anything
+   * else is treated as the client itself, so a caller cannot fake its IP to dodge rate limits.
+   */
+  TRUST_PROXY: z
+    .string()
+    .default('loopback,uniquelocal')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  /** Rate limits on /api/auth/* and /v1/*. Only tests turn this off. */
+  RATE_LIMITS: z.enum(['on', 'off']).default('on'),
+  /** Requests per minute per client IP on /v1/* (auth routes have their own, stricter limits). */
+  API_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(10).max(100_000).default(300),
 });
 
 export type ApiConfig = z.infer<typeof apiEnvSchema>;

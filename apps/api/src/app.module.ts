@@ -12,6 +12,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { randomUUID } from 'node:crypto';
 import { API_CONFIG, type ApiConfig } from './config';
 import { HealthController } from './health/health.controller';
+import { DbReadiness } from './health/db-check';
 import { HealthService } from './health/health.service';
 import { MetricsController } from './metrics/metrics.controller';
 import { METRICS, type ApiMetrics } from './metrics/metrics';
@@ -101,6 +102,7 @@ export class AppModule {
         TenantService,
         AuditService,
         DbLifecycle,
+        DbReadiness,
       ],
     };
   }

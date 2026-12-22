@@ -112,7 +112,7 @@ export class AuthGuard implements CanActivate {
   }
 
   private async fromSession(req: Req, permission: string | undefined): Promise<Principal> {
-    const session = await this.auth.api.getSession({ headers: toWebHeaders(req.headers) });
+    const session = await this.auth.api.getSession({ headers: toWebHeaders(req.headers, req.ip) });
     if (!session)
       throw this.deny('no_session', new UnauthorizedException({ error: 'unauthorized' }));
 

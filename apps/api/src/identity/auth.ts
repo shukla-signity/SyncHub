@@ -5,6 +5,7 @@ import * as schema from '@synchub/db';
 import type { Db } from '@synchub/db';
 import { v7 } from 'uuid';
 import type { ApiConfig } from '../config';
+import { CLIENT_IP_HEADER } from './fastify-auth-route';
 import type { Mailer } from './mailer';
 
 /**
@@ -33,6 +34,25 @@ export function createAuth(deps: { db: Db; config: ApiConfig; mailer: Mailer }) 
     advanced: {
       database: { generateId: () => v7() },
       useSecureCookies: production,
+      // The bridge sets this header from Fastify's req.ip (TRUST_PROXY applied). Never X-Forwarded-For.
+      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
+    },
+    // Per client IP and path. Memory storage is per instance; move to Redis before scaling out (ADR-020).
+    rateLimit: {
+      enabled: config.RATE_LIMITS === 'on',
+      storage: 'memory',
+      window: 60,
+      max: 60,
+      customRules: {
+        '/sign-in/*': { window: 60, max: 5 },
+        '/sign-up/*': { window: 60, max: 5 },
+        '/two-factor/*': { window: 60, max: 5 },
+        '/request-password-reset': { window: 900, max: 3 },
+        '/reset-password': { window: 900, max: 5 },
+        '/send-verification-email': { window: 900, max: 3 },
+        // Reading the session is not a guessing target and the web app calls it often.
+        '/get-session': { window: 60, max: 300 },
+      },
     },
     emailAndPassword: {
       enabled: true,
