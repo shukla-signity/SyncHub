@@ -1,7 +1,8 @@
 # Services shared by every environment. Start with a profile:
 #   docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core up -d
 # Run from the repo root: --env-file .env is needed because compose looks for .env next to these files.
-# Profiles: core (postgres, pgbouncer, redis, objectstore, mailpit), apps (api + workers); observability/tools come later.
+# Profiles: core (postgres, pgbouncer, redis, objectstore, mailpit), apps (api + workers),
+# observability (prometheus, loki, tempo, alloy, grafana); tools come later.
 name: synchub
 
 x-common: &common
@@ -22,6 +23,10 @@ volumes:
   postgres-data: {}
   redis-data: {}
   objectstore-data: {}
+  prometheus-data: {}
+  loki-data: {}
+  tempo-data: {}
+  grafana-data: {}
 
 services:
   postgres:
@@ -78,7 +83,6 @@ services:
       timeout: 3s
       retries: 10
 
-
   # S3-compatible object store for raw payloads (used from M2). SeaweedFS is Apache 2.0 and
   # replaces MinIO, whose community edition no longer publishes images (see DECISIONS ADR-008).
   # Code talks to the standard S3 API only, so this stays swappable (R2, B2, S3).
@@ -111,6 +115,7 @@ services:
       PORT: '3000'
       NODE_ENV: ${NODE_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${COMPOSE_OTLP_ENDPOINT-http://alloy:4318}
     networks: [app, data]
     stop_grace_period: 60s
 
@@ -126,7 +131,77 @@ services:
       REDIS_URL: redis://redis:6379
       NODE_ENV: ${NODE_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${COMPOSE_OTLP_ENDPOINT-http://alloy:4318}
     networks: [app, data]
     depends_on:
       redis: { condition: service_healthy }
     stop_grace_period: 60s
+
+  # ---- observability profile: metrics, logs and traces (PLAN section 8) ----
+  prometheus:
+    <<: *common
+    profiles: [observability]
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks: [app]
+
+  loki:
+    <<: *common
+    profiles: [observability]
+    image: grafana/loki:3.5.0
+    command: ['-config.file=/etc/loki/loki.yml']
+    volumes:
+      - ../observability/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    networks: [app]
+
+  tempo:
+    <<: *common
+    profiles: [observability]
+    image: grafana/tempo:2.8.1
+    command: ['-config.file=/etc/tempo/tempo.yml']
+    volumes:
+      - ../observability/tempo.yml:/etc/tempo/tempo.yml:ro
+      - tempo-data:/var/tempo
+    networks: [app]
+
+  # Collector: container logs -> Loki, OTLP traces -> Tempo. Reads the Docker socket read-only
+  # to discover containers, which is acceptable for dev; staging uses file-based log collection.
+  alloy:
+    <<: *common
+    profiles: [observability]
+    image: grafana/alloy:v1.10.0
+    command:
+      [
+        'run',
+        '--server.http.listen-addr=0.0.0.0:12345',
+        '--storage.path=/var/lib/alloy/data',
+        '/etc/alloy/config.alloy',
+      ]
+    volumes:
+      - ../observability/alloy.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [app]
+    depends_on: [loki, tempo]
+
+  grafana:
+    <<: *common
+    profiles: [observability]
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks: [app]
+    depends_on: [prometheus, loki, tempo]

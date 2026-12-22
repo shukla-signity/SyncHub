@@ -7,15 +7,15 @@
 
 **M0 – Foundations** (in progress) on branch `feature/m0-monorepo-scaffold`
 
-Done so far: monorepo, config + observability packages, `apps/api`, `apps/workers`, shared Dockerfile, compose `core` + `apps` profiles (all verified healthy). Remaining for M0: observability profile, GitHub Actions CI, Cloudflare Tunnel doc.
+Done so far: monorepo, config + observability packages, `apps/api`, `apps/workers`, shared Dockerfile, compose `core` + `apps` + `observability` profiles (all verified). Remaining for M0: GitHub Actions CI, Cloudflare Tunnel doc.
 
-Start the local stack (from the repo root; run `cp .env.example .env` first in a fresh clone): `docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core up -d` (add `--profile apps --build` for api + workers). Host ports are set in `.env`; Postgres is on 5442 because 5432 is taken on the dev machine.
+Start the local stack (from the repo root; run `cp .env.example .env` first in a fresh clone): `docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core up -d` (add `--profile apps --build` for api + workers, `--profile observability` for Grafana on http://localhost:3001). Host ports are set in `.env`; Postgres is on 5442 because 5432 is taken on the dev machine.
 
 Working preference: explain the design, the problem it solves and the alternatives **before** building infra, and wait for the user's go-ahead.
 
 ## ▶ Next step
 
-1. Explain, then build, the observability profile in compose (prometheus, grafana, loki, alloy, tempo, with provisioned dashboards). Done when logs, metrics and traces from api and workers show in Grafana. Then GitHub Actions CI.
+1. GitHub Actions CI (lint, typecheck, unit tests, Docker build, gitleaks, Trivy, Semgrep); explain the design first, then build. Then the Cloudflare Tunnel doc.
 2. Add a Redis integration test for workers; check SeaweedFS object-lock support before M2.
 
 ## ❓ Open questions
@@ -41,7 +41,7 @@ Working preference: explain the design, the problem it solves and the alternativ
 - [x] `apps/workers`: BullMQ hello-world worker (job logs with `job_id`, queue metrics, `/metrics` + `/healthz`, SIGTERM drain; verified against real Redis)
 - [x] Shared multi-stage Dockerfile (`infra/docker/Dockerfile`, `--build-arg APP=api|workers`; non-root, healthcheck, exec-form CMD; verified healthy + clean SIGTERM)
 - [x] `infra/compose/compose.base.yml` + `compose.dev.yml`: postgres, pgbouncer, redis, SeaweedFS object store (replaces MinIO, ADR-008), mailpit (`core` profile) + `apps` profile (api, workers). All healthy; S3 round-trip verified. Start with `docker compose --env-file .env -f ... --profile core up -d`
-- [ ] Observability profile: prometheus, grafana, loki, alloy, tempo (+ provisioned dashboards)
+- [x] Observability profile: prometheus, loki, tempo, alloy, grafana (provisioned datasources + overview dashboard; metrics, logs and traces verified end to end; ADR-014)
 - [ ] GitHub Actions CI: lint, typecheck, unit tests, Docker build, gitleaks, Trivy, Semgrep
 - [ ] Cloudflare Tunnel for local webhook testing (documented)
 - **Done when:** the api and worker run in Docker with logs, metrics and traces visible in Grafana.
@@ -112,10 +112,11 @@ Working preference: explain the design, the problem it solves and the alternativ
 
 ## 📝 Session log
 
-| Date       | Branch                       | Summary                                                                                                                                                                                                                                 | Next                                          |
-| ---------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| 2026-12-21 | develop                      | Planning finished. Repo bootstrapped: README, CLAUDE.md, docs (PLAN/PROGRESS/DECISIONS), CONTRIBUTING, PR template, `/start` and `/wrap` commands. `main` fast-forwarded as the baseline                                                | Start M0 (see Next step)                      |
-| 2026-12-21 | feature/m0-monorepo-scaffold | Monorepo scaffold (pnpm, Turborepo, TS 6, ESLint, Prettier, Vitest); packages config + observability; NestJS api with health, metrics, safe logging and graceful shutdown. 14 tests green. Decisions: Better Auth, Node 26, repo public | Workers + Dockerfile + compose `core` profile |
-| 2026-12-21 | feature/m0-monorepo-scaffold | Committed scaffold (`22ed036`). Added `apps/workers`: BullMQ `hello` queue, zod-validated payload, job/queue metrics, health + metrics server, graceful drain. 6 unit tests green; live-checked with Redis in Docker | Dockerfile + compose `core` profile |
-| 2026-12-21 | feature/m0-monorepo-scaffold | Committed workers (`ce248b6`). Added shared multi-stage Dockerfile + `.dockerignore`; api and workers images build, run non-root, report healthy and stop cleanly. Note: Node 26 has no corepack, so pnpm is installed with npm | Compose `core` profile |
-| 2026-12-22 | feature/m0-monorepo-scaffold | Compose `core` profile (postgres, pgbouncer, redis, SeaweedFS, mailpit) and `apps` profile; host ports configurable (5432 was taken locally). MinIO has no pullable image, so ADR-008 picks SeaweedFS | Observability profile, then CI |
+| Date       | Branch                       | Summary                                                                                                                                                                                                                                                                    | Next                                          |
+| ---------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| 2026-12-21 | develop                      | Planning finished. Repo bootstrapped: README, CLAUDE.md, docs (PLAN/PROGRESS/DECISIONS), CONTRIBUTING, PR template, `/start` and `/wrap` commands. `main` fast-forwarded as the baseline                                                                                   | Start M0 (see Next step)                      |
+| 2026-12-21 | feature/m0-monorepo-scaffold | Monorepo scaffold (pnpm, Turborepo, TS 6, ESLint, Prettier, Vitest); packages config + observability; NestJS api with health, metrics, safe logging and graceful shutdown. 14 tests green. Decisions: Better Auth, Node 26, repo public                                    | Workers + Dockerfile + compose `core` profile |
+| 2026-12-21 | feature/m0-monorepo-scaffold | Committed scaffold (`22ed036`). Added `apps/workers`: BullMQ `hello` queue, zod-validated payload, job/queue metrics, health + metrics server, graceful drain. 6 unit tests green; live-checked with Redis in Docker                                                       | Dockerfile + compose `core` profile           |
+| 2026-12-21 | feature/m0-monorepo-scaffold | Committed workers (`ce248b6`). Added shared multi-stage Dockerfile + `.dockerignore`; api and workers images build, run non-root, report healthy and stop cleanly. Note: Node 26 has no corepack, so pnpm is installed with npm                                            | Compose `core` profile                        |
+| 2026-12-22 | feature/m0-monorepo-scaffold | Compose `core` profile (postgres, pgbouncer, redis, SeaweedFS, mailpit) and `apps` profile; host ports configurable (5432 was taken locally). MinIO has no pullable image, so ADR-008 picks SeaweedFS                                                                      | Observability profile, then CI                |
+| 2026-12-22 | feature/m0-monorepo-scaffold | Observability profile: Prometheus, Loki, Tempo, Alloy, Grafana with provisioned datasources and an overview dashboard. Verified targets up, logs in Loki with `trace_id`, trace retrievable in Tempo and through Grafana. OTLP endpoint now set for api/workers in compose | GitHub Actions CI                             |

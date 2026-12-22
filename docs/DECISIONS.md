@@ -109,3 +109,13 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
 - **Why:** MinIO's community edition no longer publishes Docker images (Docker Hub and Quay refuse pulls), so we could not run it or receive fixes. SeaweedFS has a maintained image.
 - **Follow-up:** confirm SeaweedFS object-lock support before the M2 audit-log archive; if it lacks it, archive to R2 or B2 instead.
 
+### ADR-014: Grafana Alloy as the single observability collector
+
+- **Status:** Accepted (2026-12-22)
+- **Decision:**
+  - One Alloy container tails Docker container logs into Loki and receives OTLP traces for Tempo. Prometheus scrapes `/metrics` directly.
+  - Apps only know the standard OTLP endpoint (`OTEL_EXPORTER_OTLP_ENDPOINT`).
+  - Only `service` and `level` become Loki labels; `trace_id`, `job_id` and similar stay in the log body.
+  - Grafana is fully provisioned (datasources, dashboard) and published on localhost only.
+- **Why:** Promtail is deprecated and cannot take OTLP. One agent replaces two, and a move to Grafana Cloud is a config change.
+- **Consequence:** Alloy mounts the Docker socket read-only. That is fine for dev; staging should use file-based log collection.
