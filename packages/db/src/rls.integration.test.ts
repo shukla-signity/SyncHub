@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant } from './client';
+import { apiKeyByPrefix, invitationByHash, membershipAccess, userMemberships } from './lookups';
 import { apiKeys, auditLogs, memberships, tenantSettings } from './schema';
 import { setupTestDb, type TestDb } from './test-utils';
 import { v7 } from 'uuid';
@@ -31,10 +32,10 @@ beforeAll(async () => {
     A,
     B,
   ]);
-  await t.admin.query(`INSERT INTO users (id, email) VALUES ($1,'a@x.io'), ($2,'b@x.io')`, [
-    userA,
-    userB,
-  ]);
+  await t.admin.query(
+    `INSERT INTO users (id, email, name) VALUES ($1,'a@x.io','A'), ($2,'b@x.io','B')`,
+    [userA, userB],
+  );
   for (const [tenant, user] of [
     [A, userA],
     [B, userB],
@@ -211,5 +212,63 @@ describe('audit log (append-only, partitioned)', () => {
     await t.admin.query(
       `SELECT audit_create_partition((date_trunc('month', now()) + interval '14 months')::date)`,
     );
+  });
+});
+
+describe('pre-tenant lookups (SECURITY DEFINER functions)', () => {
+  it("lists a user's companies although RLS hides memberships from app_rw", async () => {
+    expect((await t.app.pool.query('SELECT count(*)::int AS n FROM memberships')).rows[0].n).toBe(
+      0,
+    );
+    const list = await userMemberships(t.app.db, userA);
+    expect(list).toEqual([
+      { tenantId: A, tenantName: 'A', tenantSlug: 'a', roleName: 'owner', status: 'active' },
+    ]);
+  });
+
+  it('returns role and permissions only for the exact user and company pair', async () => {
+    const own = await membershipAccess(t.app.db, userA, A);
+    expect(own?.roleName).toBe('owner');
+    expect(own?.permissions).toContain('apikeys:write');
+    expect(await membershipAccess(t.app.db, userA, B)).toBeNull();
+  });
+
+  it('does not return members of deleted or suspended companies', async () => {
+    await t.admin.query(`UPDATE tenants SET status = 'suspended' WHERE id = $1`, [B]);
+    expect(await membershipAccess(t.app.db, userB, B)).toBeNull();
+    await t.admin.query(`UPDATE tenants SET status = 'trial' WHERE id = $1`, [B]);
+    expect(await membershipAccess(t.app.db, userB, B)).not.toBeNull();
+  });
+
+  it('finds an API key by prefix and an invitation by token hash', async () => {
+    const key = await apiKeyByPrefix(t.app.db, `p_${A.slice(-6)}`);
+    expect(key).toMatchObject({ tenantId: A, keyHash: 'h', revokedAt: null });
+    expect(await apiKeyByPrefix(t.app.db, 'nope')).toBeNull();
+    await t.admin.query(
+      `INSERT INTO invitations (id, tenant_id, email, role_id, token_hash, expires_at) VALUES ($1,$2,'n@x.io',$3,'hash1', now() + interval '1 day')`,
+      [v7(), A, ownerRole],
+    );
+    expect(await invitationByHash(t.app.db, 'hash1')).toMatchObject({
+      tenantId: A,
+      email: 'n@x.io',
+      acceptedAt: null,
+    });
+    expect(await invitationByHash(t.app.db, 'other')).toBeNull();
+  });
+
+  it('is not executable by a role outside the app roles', async () => {
+    await t.admin.query(
+      `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='stranger') THEN CREATE ROLE stranger NOLOGIN; END IF; END $$`,
+    );
+    const client = await t.admin.connect();
+    try {
+      await client.query('SET ROLE stranger');
+      await expect(client.query('SELECT * FROM auth_api_key_by_prefix($1)', ['x'])).rejects.toThrow(
+        /permission denied/,
+      );
+    } finally {
+      await client.query('RESET ROLE');
+      client.release();
+    }
   });
 });

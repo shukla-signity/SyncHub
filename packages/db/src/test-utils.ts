@@ -19,7 +19,6 @@ function readDotEnv(): Record<string, string> {
 }
 
 const dotenv = { ...readDotEnv(), ...process.env };
-const TEST_DB = 'synchub_test';
 const APP_PASSWORD = 'test-app-password';
 
 export interface TestDb {
@@ -27,30 +26,32 @@ export interface TestDb {
   admin: Pool;
   /** Connection as the real `app_rw` role: this is what the application uses. */
   app: DbHandle;
+  /** URL of the app_rw connection, for services that create their own pool. */
+  appUrl: string;
   close(): Promise<void>;
 }
 
 /** Creates a fresh `synchub_test` database on the compose Postgres, migrates it and connects. */
-export async function setupTestDb(): Promise<TestDb> {
+export async function setupTestDb(dbName = 'synchub_test'): Promise<TestDb> {
   const user = dotenv.POSTGRES_USER ?? 'synchub';
   const password = encodeURIComponent(dotenv.POSTGRES_PASSWORD ?? '');
   const port = dotenv.POSTGRES_HOST_PORT ?? '5442';
   const base = `postgres://${user}:${password}@127.0.0.1:${port}`;
 
   const root = new Pool({ connectionString: `${base}/postgres`, max: 1 });
-  await root.query(`DROP DATABASE IF EXISTS ${TEST_DB} WITH (FORCE)`);
-  await root.query(`CREATE DATABASE ${TEST_DB}`);
+  await root.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+  await root.query(`CREATE DATABASE ${dbName}`);
   await root.end();
 
-  await runMigrations(`${base}/${TEST_DB}`, { app_rw: APP_PASSWORD });
+  await runMigrations(`${base}/${dbName}`, { app_rw: APP_PASSWORD });
 
-  const admin = new Pool({ connectionString: `${base}/${TEST_DB}`, max: 2 });
-  const app = createDb(`postgres://app_rw:${APP_PASSWORD}@127.0.0.1:${port}/${TEST_DB}`, {
-    max: 4,
-  });
+  const admin = new Pool({ connectionString: `${base}/${dbName}`, max: 2 });
+  const appUrl = `postgres://app_rw:${APP_PASSWORD}@127.0.0.1:${port}/${dbName}`;
+  const app = createDb(appUrl, { max: 4 });
   return {
     admin,
     app,
+    appUrl,
     close: async () => {
       await app.close();
       await admin.end();

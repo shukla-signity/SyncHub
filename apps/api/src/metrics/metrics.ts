@@ -1,9 +1,13 @@
-import { createMetrics, type Histogram, type Metrics } from '@synchub/observability';
+import { type Counter, createMetrics, type Histogram, type Metrics } from '@synchub/observability';
 
 export const METRICS = Symbol('METRICS');
 
 export type ApiMetrics = Metrics & {
   httpDuration: Histogram<'method' | 'route' | 'status_code'>;
+  /** Requests refused by the auth guard, by reason (never by tenant). */
+  authDenied: Counter<'reason'>;
+  /** Business events: tenant_created, member_invited, invite_accepted, api_key_created, api_key_revoked... */
+  identityEvents: Counter<'event'>;
 };
 
 export function buildApiMetrics(service: string): ApiMetrics {
@@ -14,5 +18,11 @@ export function buildApiMetrics(service: string): ApiMetrics {
     ['method', 'route', 'status_code'] as const,
     [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
   );
-  return { ...metrics, httpDuration };
+  const authDenied = metrics.counter('auth_denied_total', 'Requests refused by the auth guard', [
+    'reason',
+  ] as const);
+  const identityEvents = metrics.counter('identity_events_total', 'Identity and tenancy events', [
+    'event',
+  ] as const);
+  return { ...metrics, httpDuration, authDenied, identityEvents };
 }

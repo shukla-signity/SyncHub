@@ -5,15 +5,22 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1797942777266,
-      "tag": "0000_nebulous_leech",
+      "when": 1797944756832,
+      "tag": "0000_true_marauders",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1797942792393,
+      "when": 1797944757808,
       "tag": "0001_rls_roles_seed",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797944782982,
+      "tag": "0002_auth_lookup",
       "breakpoints": true
     }
   ]

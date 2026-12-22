@@ -1,4 +1,12 @@
-import { type DynamicModule, Module } from '@nestjs/common';
+import {
+  type DynamicModule,
+  Injectable,
+  Inject,
+  Module,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import type { DbHandle } from '@synchub/db';
 import type { Logger } from '@synchub/observability';
 import { LoggerModule } from 'nestjs-pino';
 import { randomUUID } from 'node:crypto';
@@ -7,6 +15,28 @@ import { HealthController } from './health/health.controller';
 import { HealthService } from './health/health.service';
 import { MetricsController } from './metrics/metrics.controller';
 import { METRICS, type ApiMetrics } from './metrics/metrics';
+
+import { ApiKeysController } from './api-keys/api-keys.controller';
+import { AuditController } from './audit/audit.controller';
+import { AuditService } from './audit/audit.service';
+import type { Auth } from './identity/auth';
+import { AuthGuard } from './identity/auth.guard';
+import type { Mailer } from './identity/mailer';
+import { AUTH, DB, MAILER } from './identity/tokens';
+import { TenantService } from './identity/tenant.service';
+import { WhoAmIController } from './identity/whoami.controller';
+import { MembersController } from './members/members.controller';
+import { TenantsController } from './tenants/tenants.controller';
+
+export const CONTROLLERS = [
+  HealthController,
+  MetricsController,
+  TenantsController,
+  MembersController,
+  ApiKeysController,
+  AuditController,
+  WhoAmIController,
+];
 
 const QUIET_ROUTES = ['/healthz', '/readyz', '/metrics'];
 
@@ -17,9 +47,25 @@ function pathOf(req: RawReq): string {
   return (req.originalUrl ?? req.url ?? '').split('?')[0] ?? '';
 }
 
+/** Closes the database pool when the app shuts down. */
+@Injectable()
+class DbLifecycle implements OnApplicationShutdown {
+  constructor(@Inject(DB) private readonly handle: DbHandle) {}
+  async onApplicationShutdown(): Promise<void> {
+    await this.handle.close();
+  }
+}
+
 @Module({})
 export class AppModule {
-  static register(deps: { config: ApiConfig; logger: Logger; metrics: ApiMetrics }): DynamicModule {
+  static register(deps: {
+    config: ApiConfig;
+    logger: Logger;
+    metrics: ApiMetrics;
+    db: DbHandle;
+    auth: Auth;
+    mailer: Mailer;
+  }): DynamicModule {
     return {
       module: AppModule,
       imports: [
@@ -42,11 +88,19 @@ export class AppModule {
           },
         }),
       ],
-      controllers: [HealthController, MetricsController],
+      controllers: CONTROLLERS,
       providers: [
         HealthService,
         { provide: API_CONFIG, useValue: deps.config },
         { provide: METRICS, useValue: deps.metrics },
+        { provide: DB, useValue: deps.db },
+        { provide: AUTH, useValue: deps.auth },
+        { provide: MAILER, useValue: deps.mailer },
+        // Default-deny: every route must declare @Public, @Authenticated or @RequirePermission.
+        { provide: APP_GUARD, useClass: AuthGuard },
+        TenantService,
+        AuditService,
+        DbLifecycle,
       ],
     };
   }
