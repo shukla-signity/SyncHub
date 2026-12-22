@@ -7,9 +7,15 @@
 
 **M0 – Foundations** (in progress) on branch `feature/m0-monorepo-scaffold`
 
+Done so far: monorepo, config + observability packages, `apps/api`, `apps/workers`, shared Dockerfile, compose `core` + `apps` profiles (all verified healthy). Remaining for M0: observability profile, GitHub Actions CI, Cloudflare Tunnel doc.
+
+Start the local stack (from the repo root; run `cp .env.example .env` first in a fresh clone): `docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core up -d` (add `--profile apps --build` for api + workers). Host ports are set in `.env`; Postgres is on 5442 because 5432 is taken on the dev machine.
+
+Working preference: explain the design, the problem it solves and the alternatives **before** building infra, and wait for the user's go-ahead.
+
 ## ▶ Next step
 
-1. Observability profile (prometheus, grafana, loki, alloy, tempo), then CI.
+1. Explain, then build, the observability profile in compose (prometheus, grafana, loki, alloy, tempo, with provisioned dashboards). Done when logs, metrics and traces from api and workers show in Grafana. Then GitHub Actions CI.
 2. Add a Redis integration test for workers; check SeaweedFS object-lock support before M2.
 
 ## ❓ Open questions
