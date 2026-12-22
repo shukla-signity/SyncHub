@@ -2,7 +2,7 @@
 #   docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core up -d
 # Run from the repo root: --env-file .env is needed because compose looks for .env next to these files.
 # Profiles: core (postgres, pgbouncer, redis, objectstore, mailpit), apps (api + workers),
-# observability (prometheus, loki, tempo, alloy, grafana); tools come later.
+# observability (prometheus, loki, tempo, alloy, grafana), tunnel (cloudflared, opt-in).
 name: synchub
 
 x-common: &common
@@ -205,3 +205,12 @@ services:
       - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
     networks: [app]
     depends_on: [prometheus, loki, tempo]
+
+  # ---- tunnel profile: public HTTPS URL for provider webhooks (see docs/runbooks/local-webhooks.md) ----
+  # Quick tunnel: no account, random URL on every start. Exposes ONLY TUNNEL_TARGET.
+  cloudflared:
+    <<: *common
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2025.8.1
+    command: ['tunnel', '--no-autoupdate', '--url', '${TUNNEL_TARGET:-http://api:3000}']
+    networks: [app]

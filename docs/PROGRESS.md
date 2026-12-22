@@ -7,7 +7,7 @@
 
 **M0 – Foundations** (in progress) on branch `feature/m0-monorepo-scaffold`
 
-Done so far: monorepo, config + observability packages, `apps/api`, `apps/workers`, shared Dockerfile, compose `core` + `apps` + `observability` profiles (all verified). Remaining for M0: Cloudflare Tunnel doc (CI deferred, ADR-015).
+Done so far: monorepo, config + observability packages, `apps/api`, `apps/workers`, shared Dockerfile, compose `core` + `apps` + `observability` profiles (all verified). M0 is complete (CI deferred, ADR-015).
 
 Start the local stack (from the repo root; run `cp .env.example .env` first in a fresh clone): `docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core up -d` (add `--profile apps --build` for api + workers, `--profile observability` for Grafana on http://localhost:3001). Host ports are set in `.env`; Postgres is on 5442 because 5432 is taken on the dev machine.
 
@@ -15,7 +15,7 @@ Working preference: explain the design, the problem it solves and the alternativ
 
 ## ▶ Next step
 
-1. Cloudflare Tunnel doc for local webhook testing, then start M1 (tenancy and auth). CI is deferred (ADR-015).
+1. Open the PR for `feature/m0-monorepo-scaffold` into `develop`, then start M1 (tenancy and auth) on a new branch. CI is deferred (ADR-015).
 2. Add a Redis integration test for workers; check SeaweedFS object-lock support before M2.
 
 ## ❓ Open questions
@@ -43,7 +43,7 @@ Working preference: explain the design, the problem it solves and the alternativ
 - [x] `infra/compose/compose.base.yml` + `compose.dev.yml`: postgres, pgbouncer, redis, SeaweedFS object store (replaces MinIO, ADR-008), mailpit (`core` profile) + `apps` profile (api, workers). All healthy; S3 round-trip verified. Start with `docker compose --env-file .env -f ... --profile core up -d`
 - [x] Observability profile: prometheus, loki, tempo, alloy, grafana (provisioned datasources + overview dashboard; metrics, logs and traces verified end to end; ADR-014)
 - [-] GitHub Actions CI: deferred, local lint/typecheck/test only (ADR-015); revisit before M1
-- [ ] Cloudflare Tunnel for local webhook testing (documented)
+- [x] Cloudflare Tunnel for local webhook testing: opt-in `tunnel` compose profile (quick tunnel) + `docs/runbooks/local-webhooks.md`; verified a public URL reaches the api `/healthz`
 - **Done when:** the api and worker run in Docker with logs, metrics and traces visible in Grafana.
 
 ### M1 – Tenancy and auth
@@ -120,3 +120,4 @@ Working preference: explain the design, the problem it solves and the alternativ
 | 2026-12-21 | feature/m0-monorepo-scaffold | Committed workers (`ce248b6`). Added shared multi-stage Dockerfile + `.dockerignore`; api and workers images build, run non-root, report healthy and stop cleanly. Note: Node 26 has no corepack, so pnpm is installed with npm                                            | Compose `core` profile                        |
 | 2026-12-22 | feature/m0-monorepo-scaffold | Compose `core` profile (postgres, pgbouncer, redis, SeaweedFS, mailpit) and `apps` profile; host ports configurable (5432 was taken locally). MinIO has no pullable image, so ADR-008 picks SeaweedFS                                                                      | Observability profile, then CI                |
 | 2026-12-22 | feature/m0-monorepo-scaffold | Observability profile: Prometheus, Loki, Tempo, Alloy, Grafana with provisioned datasources and an overview dashboard. Verified targets up, logs in Loki with `trace_id`, trace retrievable in Tempo and through Grafana. OTLP endpoint now set for api/workers in compose | GitHub Actions CI                             |
+| 2026-12-22 | feature/m0-monorepo-scaffold | CI deferred (ADR-015). Added opt-in `tunnel` profile (cloudflared quick tunnel) and local-webhooks runbook; verified a public URL reaches the api. M0 complete                                                                                                             | PR into develop, then M1                      |
