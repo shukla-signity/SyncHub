@@ -1,7 +1,7 @@
 import { Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/bootstrap';
-import { loadApiConfig } from '../src/config';
+import { testConfig } from './env';
 
 // Separate file on purpose: nestjs-pino keeps a process-wide root logger, so this
 // must be the only app created in its test worker.
@@ -14,7 +14,7 @@ describe('request logging', () => {
         cb();
       },
     });
-    const app = await createApp(loadApiConfig({ NODE_ENV: 'test', LOG_LEVEL: 'info' }), stream);
+    const app = await createApp(testConfig({ LOG_LEVEL: 'info' }), stream);
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
 

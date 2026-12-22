@@ -128,3 +128,31 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - Docker build, gitleaks, Trivy and Semgrep are deferred.
 - **Why:** the project is small and the owner prefers to rely on unit tests, types and lint for now.
 - **Revisit:** before M1 (tenant isolation tests and auth), and before any production deploy. Until then, never commit secrets: the repo is public.
+
+### ADR-016: Better Auth for identity only; companies, roles and RLS stay ours
+
+- **Status:** Accepted (2026-12-22). Refines ADR-009.
+- **Decision:**
+  - Better Auth handles passwords, sessions, email verification, password reset and TOTP 2FA, with its tables mapped onto our Postgres (`users`, `sessions`, `accounts`, `verifications`, `two_factors`).
+  - Its organization plugin is **not** used. Companies are our `tenants` and `memberships` tables with our roles and RLS.
+  - The active company is stored on the session (`sessions.active_tenant_id`). The guard re-checks the membership on every request.
+  - Lookups that must run before a tenant is known (a user's companies, an invitation by token, an API key by prefix) use four narrow `SECURITY DEFINER` functions owned by `auth_lookup`, a NOLOGIN role that can bypass RLS. Creating that role needs a superuser migrator.
+- **Why:** the organization plugin would put tenant data outside our RLS model. Keeping it ours means one isolation mechanism, proven by one test suite.
+
+### ADR-017: API keys use SHA-256, scoped, and human-only actions stay closed to them
+
+- **Status:** Accepted (2026-12-22). Refines PLAN section 4.1 (which said argon2).
+- **Decision:**
+  - Key format `sh_<12 hex prefix>_<192-bit secret>`. Only a SHA-256 hash is stored; the key is shown once.
+  - Keys may carry only `data:read`, `data:write`, `connections:read`, `connections:write`. They can never manage members, keys, settings or the audit log.
+  - Keys work only on routes that declare a permission, and are checked for revocation and expiry on every request.
+- **Why:** a slow password hash protects low-entropy secrets. A 192-bit random secret does not need one, and argon2 on every machine-to-machine request would cost CPU and invite denial of service.
+
+### ADR-018: Email verification and 2FA for owners and admins are enforced in the guard
+
+- **Status:** Accepted (2026-12-22)
+- **Decision:**
+  - Login is refused until the email is verified.
+  - Owners and admins get `403 mfa_required` on every company route until two-factor is enabled. Creating a company and enabling 2FA stay reachable.
+  - Every route must declare `@Public`, `@Authenticated` or `@RequirePermission`; undeclared routes are denied, and a test lists any that lack one.
+- **Why:** PLAN section 7 requires MFA for privileged roles. A guard rule cannot be forgotten route by route.

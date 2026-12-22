@@ -4,11 +4,10 @@ import { Gauge as PromGauge } from 'prom-client';
 
 export function createWorkerMetrics(service: string) {
   const metrics = createMetrics({ service });
-  const jobsProcessed = metrics.counter(
-    'jobs_processed_total',
-    'Jobs finished, by outcome',
-    ['queue', 'status'] as const,
-  );
+  const jobsProcessed = metrics.counter('jobs_processed_total', 'Jobs finished, by outcome', [
+    'queue',
+    'status',
+  ] as const);
   const jobDuration = metrics.histogram(
     'job_duration_seconds',
     'Job processing time',

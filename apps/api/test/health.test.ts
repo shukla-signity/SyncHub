@@ -1,14 +1,14 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/bootstrap';
-import { loadApiConfig } from '../src/config';
+import { testConfig } from './env';
 import { HealthService } from '../src/health/health.service';
 
 describe('api health & metrics', () => {
   let app: NestFastifyApplication;
 
   beforeAll(async () => {
-    app = await createApp(loadApiConfig({ NODE_ENV: 'test', LOG_LEVEL: 'fatal' }));
+    app = await createApp(testConfig());
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
   });
