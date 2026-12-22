@@ -345,7 +345,7 @@ Never use `tenant_id` as a Prometheus label. Per-tenant analysis goes through lo
 
 | Layer | Free choice (now) | Paid upgrade path (later) |
 |---|---|---|
-| Language / monorepo | TypeScript (Node 22 LTS), pnpm + Turborepo | — |
+| Language / monorepo | TypeScript (Node 26 LTS), pnpm + Turborepo | — |
 | Backend / frontend | NestJS; Next.js + Tailwind + shadcn/ui + TanStack Query | — |
 | Database | **PostgreSQL 16 self-hosted in Docker** + Drizzle + pg_partman + PgBouncer (all OSS). Optional hosted free tiers: Neon or Supabase (small storage cap; Supabase pauses idle projects) | Managed Postgres (RDS, Neon/Supabase paid) |
 | Queue / cache / rate limits | **Redis or Valkey self-hosted** (AOF on) + BullMQ (OSS). Avoid Upstash's free tier for BullMQ: constant polling uses up the command quota | Managed Redis; SQS/Kafka later |

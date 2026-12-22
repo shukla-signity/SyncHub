@@ -4,41 +4,50 @@
 > Design details: [PLAN.md](PLAN.md) · Decisions: [DECISIONS.md](DECISIONS.md)
 
 ## 📍 Current focus
-**M0 – Foundations** (not started)
+
+**M0 – Foundations** (in progress) on branch `feature/m0-monorepo-scaffold`
+
+Done so far: monorepo, config + observability packages, `apps/api`, `apps/workers`, shared Dockerfile, compose `core` + `apps` + `observability` profiles (all verified). M0 is complete (CI deferred, ADR-015).
+
+Start the local stack (from the repo root; run `cp .env.example .env` first in a fresh clone): `docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core up -d` (add `--profile apps --build` for api + workers, `--profile observability` for Grafana on http://localhost:3001). Host ports are set in `.env`; Postgres is on 5442 because 5432 is taken on the dev machine.
+
+Working preference: explain the design, the problem it solves and the alternatives **before** building infra, and wait for the user's go-ahead.
 
 ## ▶ Next step
-1. Install Node 22 LTS and pnpm on the dev machine (Docker is already installed).
-2. Decide on the auth library (open question Q1).
-3. `git checkout develop && git pull && git checkout -b feature/m0-monorepo-scaffold`
-4. Scaffold the pnpm + Turborepo monorepo with `apps/api` (NestJS hello world) and `packages/config` + `packages/observability`.
+
+1. Open the PR for `feature/m0-monorepo-scaffold` into `develop`, then start M1 (tenancy and auth) on a new branch. CI is deferred (ADR-015).
+2. Add a Redis integration test for workers; check SeaweedFS object-lock support before M2.
 
 ## ❓ Open questions
-- **Q1:** Auth: **Better Auth** (a library inside our app, data in our Postgres) or **Keycloak** (separate container, OIDC/SSO built in)? Leaning towards Better Auth for simplicity.
-- **Q2:** Repository visibility: public (free CodeQL, unlimited Actions minutes) or private?
+
 - **Q3:** Staging host: Oracle Cloud Always Free VM, or keep everything local until M3?
 
 ## 🚧 Blockers
+
 - None. Manual task for the repo owner: protect `main` and `develop` in GitHub Settings → Branches (require a PR, block force pushes).
+- Env note: Node comes from nvm (`source ~/.nvm/nvm.sh && nvm use`); non-interactive shells don't load it automatically.
 
 ---
 
 ## Milestones
 
 ### M0 – Foundations
-- [ ] Node 22 + pnpm installed
-- [ ] pnpm + Turborepo monorepo scaffold (`apps/`, `packages/`), TS config, ESLint + Prettier
-- [ ] `packages/config`: env validation with zod, `.env.example`
-- [ ] `packages/observability`: pino logger (redaction), OpenTelemetry setup, Prometheus metrics helper
-- [ ] `apps/api`: NestJS hello world + `/healthz` and `/readyz`
-- [ ] `apps/workers`: BullMQ hello-world worker
-- [ ] Shared multi-stage Dockerfile (non-root, healthcheck)
-- [ ] `infra/compose/compose.base.yml` + `compose.dev.yml`: postgres, pgbouncer, redis, minio, mailpit (`core` profile)
-- [ ] Observability profile: prometheus, grafana, loki, alloy, tempo (+ provisioned dashboards)
-- [ ] GitHub Actions CI: lint, typecheck, unit tests, Docker build, gitleaks, Trivy, Semgrep
-- [ ] Cloudflare Tunnel for local webhook testing (documented)
+
+- [x] Node 26 (nvm) + pnpm 10 installed
+- [x] pnpm + Turborepo monorepo scaffold (`apps/`, `packages/`), TS config, ESLint + Prettier
+- [x] `packages/config`: env validation with zod, `*_FILE` Docker-secrets support, `.env.example`
+- [x] `packages/observability`: pino logger (redaction + trace ids), OpenTelemetry setup, Prometheus metrics helper (rejects unbounded labels)
+- [x] `apps/api`: NestJS (Fastify) + `/healthz`, `/readyz`, `/metrics`, request-id propagation, safe request logs, graceful shutdown
+- [x] `apps/workers`: BullMQ hello-world worker (job logs with `job_id`, queue metrics, `/metrics` + `/healthz`, SIGTERM drain; verified against real Redis)
+- [x] Shared multi-stage Dockerfile (`infra/docker/Dockerfile`, `--build-arg APP=api|workers`; non-root, healthcheck, exec-form CMD; verified healthy + clean SIGTERM)
+- [x] `infra/compose/compose.base.yml` + `compose.dev.yml`: postgres, pgbouncer, redis, SeaweedFS object store (replaces MinIO, ADR-008), mailpit (`core` profile) + `apps` profile (api, workers). All healthy; S3 round-trip verified. Start with `docker compose --env-file .env -f ... --profile core up -d`
+- [x] Observability profile: prometheus, loki, tempo, alloy, grafana (provisioned datasources + overview dashboard; metrics, logs and traces verified end to end; ADR-014)
+- [-] GitHub Actions CI: deferred, local lint/typecheck/test only (ADR-015); revisit before M1
+- [x] Cloudflare Tunnel for local webhook testing: opt-in `tunnel` compose profile (quick tunnel) + `docs/runbooks/local-webhooks.md`; verified a public URL reaches the api `/healthz`
 - **Done when:** the api and worker run in Docker with logs, metrics and traces visible in Grafana.
 
 ### M1 – Tenancy and auth
+
 - [ ] `packages/db`: Drizzle setup, migrations, UUIDv7, base columns
 - [ ] Tables: tenants, tenant_settings, users, memberships, roles, permissions, role_permissions, invitations, api_keys, audit_logs (partitioned)
 - [ ] RLS policies + DB roles (`app_rw`, `worker_rw`, `migrator`)
@@ -50,6 +59,7 @@
 - **Done when:** the tenant-isolation suite passes.
 
 ### M2 – Connector SDK, OAuth, ingestion
+
 - [ ] `packages/connectors/sdk` interface + error classification
 - [ ] `packages/crypto` envelope encryption
 - [ ] Tables: providers, connections, connection_credentials, webhook_subscriptions, sync_state, sync_runs, raw_events (partitioned), outbox_events
@@ -60,6 +70,7 @@
 - **Done when:** a Shopify dev store connects and its webhooks land in raw_events.
 
 ### M3 – Shopify backfill + unified model
+
 - [ ] Unified tables: customers, customer_identities, addresses, products, product_variants, orders, order_line_items, timeline_events
 - [ ] Backfill worker (resumable cursor, rate-limit bucket)
 - [ ] Normalize worker (stale-skip, upsert, outbox)
@@ -67,12 +78,14 @@
 - **Done when:** a 10k-order store backfills and resumes after a kill.
 
 ### M4 – Stripe + identity resolution
+
 - [ ] Stripe connector (payments, refunds, billing_subscriptions)
 - [ ] Identity resolution + customer_merge_history + unmerge
 - [ ] Timeline on Customer 360
 - **Done when:** one customer is linked across Shopify and Stripe.
 
 ### M5 – Outbound write-back
+
 - [ ] entity_links, field_mappings, mapping_versions, sync_events, dead_letters, sync_conflicts
 - [ ] HubSpot connector (contacts, deals), Google Sheets connector
 - [ ] Outbound worker: search-before-create, echo detection, retries, DLQ
@@ -80,6 +93,7 @@
 - **Done when:** an order produces a HubSpot deal and a Sheet row in under 60 s, with no duplicates on retry.
 
 ### M6 – Hardening → MVP
+
 - [ ] Reconciliation job, webhook subscription audit, token refresh
 - [ ] Circuit breakers, per-tenant fairness
 - [ ] Alerts + SLO dashboards
@@ -89,6 +103,7 @@
 - **Done when:** the chaos and load criteria are met and the Shopify app review checklist is passed.
 
 ### M7–M9 (post-MVP)
+
 - [ ] M7: Zendesk/Freshdesk, rules engine + recipes, notifications
 - [ ] M8: Billing + usage metering, plan limits, admin back office, GDPR UI
 - [ ] M9: Analytics, more connectors, public API/webhooks, SSO, AI features
@@ -96,6 +111,13 @@
 ---
 
 ## 📝 Session log
-| Date | Branch | Summary | Next |
-|---|---|---|---|
-| 2026-12-21 | develop | Planning finished. Repo bootstrapped: README, CLAUDE.md, docs (PLAN/PROGRESS/DECISIONS), CONTRIBUTING, PR template, `/start` and `/wrap` commands. `main` fast-forwarded as the baseline | Start M0 (see Next step) |
+
+| Date       | Branch                       | Summary                                                                                                                                                                                                                                                                    | Next                                          |
+| ---------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| 2026-12-21 | develop                      | Planning finished. Repo bootstrapped: README, CLAUDE.md, docs (PLAN/PROGRESS/DECISIONS), CONTRIBUTING, PR template, `/start` and `/wrap` commands. `main` fast-forwarded as the baseline                                                                                   | Start M0 (see Next step)                      |
+| 2026-12-21 | feature/m0-monorepo-scaffold | Monorepo scaffold (pnpm, Turborepo, TS 6, ESLint, Prettier, Vitest); packages config + observability; NestJS api with health, metrics, safe logging and graceful shutdown. 14 tests green. Decisions: Better Auth, Node 26, repo public                                    | Workers + Dockerfile + compose `core` profile |
+| 2026-12-21 | feature/m0-monorepo-scaffold | Committed scaffold (`22ed036`). Added `apps/workers`: BullMQ `hello` queue, zod-validated payload, job/queue metrics, health + metrics server, graceful drain. 6 unit tests green; live-checked with Redis in Docker                                                       | Dockerfile + compose `core` profile           |
+| 2026-12-21 | feature/m0-monorepo-scaffold | Committed workers (`ce248b6`). Added shared multi-stage Dockerfile + `.dockerignore`; api and workers images build, run non-root, report healthy and stop cleanly. Note: Node 26 has no corepack, so pnpm is installed with npm                                            | Compose `core` profile                        |
+| 2026-12-22 | feature/m0-monorepo-scaffold | Compose `core` profile (postgres, pgbouncer, redis, SeaweedFS, mailpit) and `apps` profile; host ports configurable (5432 was taken locally). MinIO has no pullable image, so ADR-008 picks SeaweedFS                                                                      | Observability profile, then CI                |
+| 2026-12-22 | feature/m0-monorepo-scaffold | Observability profile: Prometheus, Loki, Tempo, Alloy, Grafana with provisioned datasources and an overview dashboard. Verified targets up, logs in Loki with `trace_id`, trace retrievable in Tempo and through Grafana. OTLP endpoint now set for api/workers in compose | GitHub Actions CI                             |
+| 2026-12-22 | feature/m0-monorepo-scaffold | CI deferred (ADR-015). Added opt-in `tunnel` profile (cloudflared quick tunnel) and local-webhooks runbook; verified a public URL reaches the api. M0 complete                                                                                                             | PR into develop, then M1                      |
