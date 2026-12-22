@@ -22,6 +22,13 @@
       "when": 1797944782982,
       "tag": "0002_auth_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797948062268,
+      "tag": "0003_pgbouncer_auth",
+      "breakpoints": true
     }
   ]
 }

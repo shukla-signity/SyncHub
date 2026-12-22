@@ -9,6 +9,9 @@ services:
     ports: ['127.0.0.1:${POSTGRES_HOST_PORT:-5442}:5432']
   pgbouncer:
     networks: [data, dev]
+    # Dev only: route every database name, so the integration-test databases work through the pool too.
+    environment:
+      DB_NAME: '*'
     ports: ['127.0.0.1:${PGBOUNCER_HOST_PORT:-6442}:5432']
   redis:
     networks: [data, dev]
