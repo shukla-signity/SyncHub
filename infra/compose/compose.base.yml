@@ -1,0 +1,132 @@
+# Services shared by every environment. Start with a profile:
+#   docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core up -d
+# Run from the repo root: --env-file .env is needed because compose looks for .env next to these files.
+# Profiles: core (postgres, pgbouncer, redis, objectstore, mailpit), apps (api + workers); observability/tools come later.
+name: synchub
+
+x-common: &common
+  restart: unless-stopped
+  security_opt: ['no-new-privileges:true']
+  logging:
+    driver: json-file
+    options: { max-size: '10m', max-file: '3' }
+
+networks:
+  # Application services. Not internal, so the apps can call providers over the internet.
+  app: {}
+  # Datastores only. internal: true means no internet access and no published ports.
+  data:
+    internal: true
+
+volumes:
+  postgres-data: {}
+  redis-data: {}
+  objectstore-data: {}
+
+services:
+  postgres:
+    <<: *common
+    profiles: [core]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-synchub}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    networks: [data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    stop_grace_period: 60s
+
+  # Transaction pooling: SET LOCAL app.tenant_id is safe because it lives inside a transaction.
+  pgbouncer:
+    <<: *common
+    profiles: [core]
+    image: edoburu/pgbouncer:v1.23.1-p2
+    environment:
+      DB_HOST: postgres
+      DB_USER: ${POSTGRES_USER:?set in .env}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      DB_NAME: ${POSTGRES_DB:-synchub}
+      POOL_MODE: transaction
+      AUTH_TYPE: scram-sha-256
+      MAX_CLIENT_CONN: '200'
+      DEFAULT_POOL_SIZE: '20'
+    networks: [data]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -p 5432']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # AOF persistence: queues must survive a restart (PLAN: Redis loss).
+  redis:
+    <<: *common
+    profiles: [core]
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--appendfsync', 'everysec']
+    volumes: [redis-data:/data]
+    networks: [data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+
+  # S3-compatible object store for raw payloads (used from M2). SeaweedFS is Apache 2.0 and
+  # replaces MinIO, whose community edition no longer publishes images (see DECISIONS ADR-008).
+  # Code talks to the standard S3 API only, so this stays swappable (R2, B2, S3).
+  objectstore:
+    <<: *common
+    profiles: [core]
+    image: chrislusf/seaweedfs:4.59
+    command: ['server', '-dir=/data', '-s3', '-s3.port=8333', '-ip.bind=0.0.0.0']
+    environment:
+      AWS_ACCESS_KEY_ID: ${OBJECTSTORE_ACCESS_KEY:?set in .env}
+      AWS_SECRET_ACCESS_KEY: ${OBJECTSTORE_SECRET_KEY:?set in .env}
+    volumes: [objectstore-data:/data]
+    networks: [data]
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:9333/cluster/status']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    stop_grace_period: 30s
+
+  api:
+    <<: *common
+    profiles: [apps]
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile
+      args: { APP: api, HEALTH_PORT: '3000' }
+    image: synchub-api:dev
+    environment:
+      PORT: '3000'
+      NODE_ENV: ${NODE_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    networks: [app, data]
+    stop_grace_period: 60s
+
+  workers:
+    <<: *common
+    profiles: [apps]
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile
+      args: { APP: workers, HEALTH_PORT: '3100' }
+    image: synchub-workers:dev
+    environment:
+      REDIS_URL: redis://redis:6379
+      NODE_ENV: ${NODE_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    networks: [app, data]
+    depends_on:
+      redis: { condition: service_healthy }
+    stop_grace_period: 60s

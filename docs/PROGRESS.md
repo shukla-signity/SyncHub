@@ -9,8 +9,8 @@
 
 ## ▶ Next step
 
-1. `infra/compose/compose.base.yml` + `compose.dev.yml` with the `core` profile (postgres, pgbouncer, redis, minio, mailpit); then add a Redis integration test for workers. Set `HEALTH_PORT` per service (api 3000, workers 3100).
-2. Then the observability profile, then CI.
+1. Observability profile (prometheus, grafana, loki, alloy, tempo), then CI.
+2. Add a Redis integration test for workers; check SeaweedFS object-lock support before M2.
 
 ## ❓ Open questions
 
@@ -34,7 +34,7 @@
 - [x] `apps/api`: NestJS (Fastify) + `/healthz`, `/readyz`, `/metrics`, request-id propagation, safe request logs, graceful shutdown
 - [x] `apps/workers`: BullMQ hello-world worker (job logs with `job_id`, queue metrics, `/metrics` + `/healthz`, SIGTERM drain; verified against real Redis)
 - [x] Shared multi-stage Dockerfile (`infra/docker/Dockerfile`, `--build-arg APP=api|workers`; non-root, healthcheck, exec-form CMD; verified healthy + clean SIGTERM)
-- [ ] `infra/compose/compose.base.yml` + `compose.dev.yml`: postgres, pgbouncer, redis, minio, mailpit (`core` profile)
+- [x] `infra/compose/compose.base.yml` + `compose.dev.yml`: postgres, pgbouncer, redis, SeaweedFS object store (replaces MinIO, ADR-008), mailpit (`core` profile) + `apps` profile (api, workers). All healthy; S3 round-trip verified. Start with `docker compose --env-file .env -f ... --profile core up -d`
 - [ ] Observability profile: prometheus, grafana, loki, alloy, tempo (+ provisioned dashboards)
 - [ ] GitHub Actions CI: lint, typecheck, unit tests, Docker build, gitleaks, Trivy, Semgrep
 - [ ] Cloudflare Tunnel for local webhook testing (documented)
@@ -112,3 +112,4 @@
 | 2026-12-21 | feature/m0-monorepo-scaffold | Monorepo scaffold (pnpm, Turborepo, TS 6, ESLint, Prettier, Vitest); packages config + observability; NestJS api with health, metrics, safe logging and graceful shutdown. 14 tests green. Decisions: Better Auth, Node 26, repo public | Workers + Dockerfile + compose `core` profile |
 | 2026-12-21 | feature/m0-monorepo-scaffold | Committed scaffold (`22ed036`). Added `apps/workers`: BullMQ `hello` queue, zod-validated payload, job/queue metrics, health + metrics server, graceful drain. 6 unit tests green; live-checked with Redis in Docker | Dockerfile + compose `core` profile |
 | 2026-12-21 | feature/m0-monorepo-scaffold | Committed workers (`ce248b6`). Added shared multi-stage Dockerfile + `.dockerignore`; api and workers images build, run non-root, report healthy and stop cleanly. Note: Node 26 has no corepack, so pnpm is installed with npm | Compose `core` profile |
+| 2026-12-22 | feature/m0-monorepo-scaffold | Compose `core` profile (postgres, pgbouncer, redis, SeaweedFS, mailpit) and `apps` profile; host ports configurable (5432 was taken locally). MinIO has no pullable image, so ADR-008 picks SeaweedFS | Observability profile, then CI |

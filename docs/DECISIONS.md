@@ -101,3 +101,11 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - `/healthz`, `/readyz` and `/metrics` are not logged.
   - `x-request-id` is propagated (at most 128 characters).
 - **Why:** OAuth callbacks carry `?code=` and webhooks carry signatures, and probe traffic is noise.
+
+### ADR-008: SeaweedFS replaces MinIO for object storage
+
+- **Status:** Accepted (2026-12-22)
+- **Decision:** local and self-hosted object storage uses SeaweedFS (Apache 2.0, S3 API). Code uses only the standard S3 API, so R2, B2 or S3 remain drop-in options in staging and prod.
+- **Why:** MinIO's community edition no longer publishes Docker images (Docker Hub and Quay refuse pulls), so we could not run it or receive fixes. SeaweedFS has a maintained image.
+- **Follow-up:** confirm SeaweedFS object-lock support before the M2 audit-log archive; if it lacks it, archive to R2 or B2 instead.
+
