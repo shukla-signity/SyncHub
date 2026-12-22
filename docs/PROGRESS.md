@@ -5,7 +5,7 @@
 
 ## 📍 Current focus
 
-**M0 – Foundations** (in progress) on branch `feature/m0-monorepo-scaffold`
+**M1 – Tenancy and auth** (in progress) on branch `feature/m1-tenancy-auth`, stacked on the unmerged `feature/m0-monorepo-scaffold` (push failed: no GitHub credentials)
 
 Done so far: monorepo, config + observability packages, `apps/api`, `apps/workers`, shared Dockerfile, compose `core` + `apps` + `observability` profiles (all verified). M0 is complete (CI deferred, ADR-015).
 
@@ -15,8 +15,9 @@ Working preference: explain the design, the problem it solves and the alternativ
 
 ## ▶ Next step
 
-1. Open the PR for `feature/m0-monorepo-scaffold` into `develop`, then start M1 (tenancy and auth) on a new branch. CI is deferred (ADR-015).
-2. Add a Redis integration test for workers; check SeaweedFS object-lock support before M2.
+1. M1 step 3: tenant-context middleware in `apps/api` using `withTenant`; then Better Auth (step 4). Open problem for step 4: login must read `memberships` before a tenant is known, but RLS hides them. Plan: a SECURITY DEFINER function returning a user's tenant ids.
+2. Push M0 and open its PR into `develop` once GitHub credentials exist; rebase M1 onto `develop` afterwards.
+3. Add a Redis integration test for workers; check SeaweedFS object-lock support before M2.
 
 ## ❓ Open questions
 
@@ -48,9 +49,9 @@ Working preference: explain the design, the problem it solves and the alternativ
 
 ### M1 – Tenancy and auth
 
-- [ ] `packages/db`: Drizzle setup, migrations, UUIDv7, base columns
-- [ ] Tables: tenants, tenant_settings, users, memberships, roles, permissions, role_permissions, invitations, api_keys, audit_logs (partitioned)
-- [ ] RLS policies + DB roles (`app_rw`, `worker_rw`, `migrator`)
+- [x] `packages/db`: Drizzle setup, migrations, UUIDv7, base columns, `withTenant` helper (`pnpm db:generate`, `pnpm db:migrate`)
+- [x] Tables: tenants, tenant_settings, users, memberships, roles, permissions, role_permissions, invitations, api_keys, audit_logs (partitioned monthly, append-only)
+- [x] RLS policies + DB roles (`app_rw`, `worker_rw`; the owner is the migrator). 14 integration tests green (`pnpm test:integration`)
 - [ ] Auth integration (per Q1) + tenant-context middleware (`SET LOCAL app.tenant_id`)
 - [ ] RBAC guard + permissions
 - [ ] API keys (hashed, scoped)
@@ -112,12 +113,13 @@ Working preference: explain the design, the problem it solves and the alternativ
 
 ## 📝 Session log
 
-| Date       | Branch                       | Summary                                                                                                                                                                                                                                                                    | Next                                          |
-| ---------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| 2026-12-21 | develop                      | Planning finished. Repo bootstrapped: README, CLAUDE.md, docs (PLAN/PROGRESS/DECISIONS), CONTRIBUTING, PR template, `/start` and `/wrap` commands. `main` fast-forwarded as the baseline                                                                                   | Start M0 (see Next step)                      |
-| 2026-12-21 | feature/m0-monorepo-scaffold | Monorepo scaffold (pnpm, Turborepo, TS 6, ESLint, Prettier, Vitest); packages config + observability; NestJS api with health, metrics, safe logging and graceful shutdown. 14 tests green. Decisions: Better Auth, Node 26, repo public                                    | Workers + Dockerfile + compose `core` profile |
-| 2026-12-21 | feature/m0-monorepo-scaffold | Committed scaffold (`22ed036`). Added `apps/workers`: BullMQ `hello` queue, zod-validated payload, job/queue metrics, health + metrics server, graceful drain. 6 unit tests green; live-checked with Redis in Docker                                                       | Dockerfile + compose `core` profile           |
-| 2026-12-21 | feature/m0-monorepo-scaffold | Committed workers (`ce248b6`). Added shared multi-stage Dockerfile + `.dockerignore`; api and workers images build, run non-root, report healthy and stop cleanly. Note: Node 26 has no corepack, so pnpm is installed with npm                                            | Compose `core` profile                        |
-| 2026-12-22 | feature/m0-monorepo-scaffold | Compose `core` profile (postgres, pgbouncer, redis, SeaweedFS, mailpit) and `apps` profile; host ports configurable (5432 was taken locally). MinIO has no pullable image, so ADR-008 picks SeaweedFS                                                                      | Observability profile, then CI                |
-| 2026-12-22 | feature/m0-monorepo-scaffold | Observability profile: Prometheus, Loki, Tempo, Alloy, Grafana with provisioned datasources and an overview dashboard. Verified targets up, logs in Loki with `trace_id`, trace retrievable in Tempo and through Grafana. OTLP endpoint now set for api/workers in compose | GitHub Actions CI                             |
-| 2026-12-22 | feature/m0-monorepo-scaffold | CI deferred (ADR-015). Added opt-in `tunnel` profile (cloudflared quick tunnel) and local-webhooks runbook; verified a public URL reaches the api. M0 complete                                                                                                             | PR into develop, then M1                      |
+| Date       | Branch                       | Summary                                                                                                                                                                                                                                                                                             | Next                                          |
+| ---------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| 2026-12-21 | develop                      | Planning finished. Repo bootstrapped: README, CLAUDE.md, docs (PLAN/PROGRESS/DECISIONS), CONTRIBUTING, PR template, `/start` and `/wrap` commands. `main` fast-forwarded as the baseline                                                                                                            | Start M0 (see Next step)                      |
+| 2026-12-21 | feature/m0-monorepo-scaffold | Monorepo scaffold (pnpm, Turborepo, TS 6, ESLint, Prettier, Vitest); packages config + observability; NestJS api with health, metrics, safe logging and graceful shutdown. 14 tests green. Decisions: Better Auth, Node 26, repo public                                                             | Workers + Dockerfile + compose `core` profile |
+| 2026-12-21 | feature/m0-monorepo-scaffold | Committed scaffold (`22ed036`). Added `apps/workers`: BullMQ `hello` queue, zod-validated payload, job/queue metrics, health + metrics server, graceful drain. 6 unit tests green; live-checked with Redis in Docker                                                                                | Dockerfile + compose `core` profile           |
+| 2026-12-21 | feature/m0-monorepo-scaffold | Committed workers (`ce248b6`). Added shared multi-stage Dockerfile + `.dockerignore`; api and workers images build, run non-root, report healthy and stop cleanly. Note: Node 26 has no corepack, so pnpm is installed with npm                                                                     | Compose `core` profile                        |
+| 2026-12-22 | feature/m0-monorepo-scaffold | Compose `core` profile (postgres, pgbouncer, redis, SeaweedFS, mailpit) and `apps` profile; host ports configurable (5432 was taken locally). MinIO has no pullable image, so ADR-008 picks SeaweedFS                                                                                               | Observability profile, then CI                |
+| 2026-12-22 | feature/m0-monorepo-scaffold | Observability profile: Prometheus, Loki, Tempo, Alloy, Grafana with provisioned datasources and an overview dashboard. Verified targets up, logs in Loki with `trace_id`, trace retrievable in Tempo and through Grafana. OTLP endpoint now set for api/workers in compose                          | GitHub Actions CI                             |
+| 2026-12-22 | feature/m0-monorepo-scaffold | CI deferred (ADR-015). Added opt-in `tunnel` profile (cloudflared quick tunnel) and local-webhooks runbook; verified a public URL reaches the api. M0 complete                                                                                                                                      | PR into develop, then M1                      |
+| 2026-12-22 | feature/m1-tenancy-auth      | M1 steps 1-2: `packages/db` (Drizzle, UUIDv7, migrations), 10 tables, RLS enabled and forced on 5 tenant tables, `app_rw`/`worker_rw` roles without BYPASSRLS, monthly-partitioned append-only audit_logs, seeded roles and permissions. 14 integration tests prove isolation against real Postgres | Step 3: tenant middleware                     |
