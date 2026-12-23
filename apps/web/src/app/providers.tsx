@@ -1,13 +1,22 @@
 'use client';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Toaster } from 'sonner';
+import { toast, Toaster } from 'sonner';
+import { ApiError, apiErrorMessage } from '@/lib/api';
+
+/** One toast per failed call, except when the api wrapper already redirected (401, mfa_required). */
+function toastError(error: unknown) {
+  if (error instanceof ApiError && error.handled) return;
+  toast.error(apiErrorMessage(error));
+}
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
     () =>
       new QueryClient({
+        queryCache: new QueryCache({ onError: toastError }),
+        mutationCache: new MutationCache({ onError: toastError }),
         defaultOptions: {
           queries: { retry: false, refetchOnWindowFocus: false, staleTime: 30_000 },
         },

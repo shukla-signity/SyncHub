@@ -131,7 +131,8 @@ services:
       # set per transaction, so it never leaks between pooled connections).
       DATABASE_URL: postgres://app_rw:${APP_DB_PASSWORD:?set in .env}@pgbouncer:5432/${POSTGRES_DB:-synchub}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set in .env}
-      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      # The web origin: browsers reach Better Auth only through the web app proxy (ADR-019).
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3002}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3002}
       SMTP_URL: smtp://mailpit:1025
     networks: [app, data]
