@@ -40,22 +40,29 @@ export function Button({
   children,
   ...props
 }: ButtonProps) {
-  const Comp = asChild ? Slot.Root : 'button';
+  // Slot merges its props onto exactly one child element, so asChild never adds the spinner.
+  if (asChild) {
+    return (
+      <Slot.Root className={cn(buttonVariants({ variant, size }), className)} {...props}>
+        {children}
+      </Slot.Root>
+    );
+  }
   return (
-    <Comp
+    <button
       className={cn(buttonVariants({ variant, size }), className)}
-      disabled={asChild ? undefined : disabled || loading}
+      disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...props}
     >
-      {loading && !asChild ? (
+      {loading ? (
         <span
           aria-hidden
           className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
         />
       ) : null}
       {children}
-    </Comp>
+    </button>
   );
 }
 

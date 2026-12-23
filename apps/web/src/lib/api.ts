@@ -5,7 +5,9 @@
  * The api still enforces every rule; this only avoids showing a broken page.
  */
 
-export const MFA_SETUP_PATH = '/settings/security/2fa';
+import { MFA_SETUP_PATH } from './me';
+
+export { MFA_SETUP_PATH };
 
 export type ApiIssue = { path: string; message: string };
 

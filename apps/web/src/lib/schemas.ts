@@ -49,3 +49,14 @@ export const resetPasswordSchema = z
 
 export type SignUpValues = z.infer<typeof signUpSchema>;
 export type SignInValues = z.infer<typeof signInSchema>;
+
+/** Same limits as the api's POST /v1/tenants. */
+export const companySchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Use at least 2 characters.')
+    .max(80, 'Use at most 80 characters.'),
+});
+
+export type CompanyValues = z.infer<typeof companySchema>;

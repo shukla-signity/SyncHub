@@ -16,7 +16,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
     () =>
       new QueryClient({
         queryCache: new QueryCache({ onError: toastError }),
-        mutationCache: new MutationCache({ onError: toastError }),
+        // A mutation that shows its own error in the page sets meta: { toast: false }.
+        mutationCache: new MutationCache({
+          onError: (error, _vars, _ctx, mutation) => {
+            if (mutation.meta?.toast !== false) toastError(error);
+          },
+        }),
         defaultOptions: {
           queries: { retry: false, refetchOnWindowFocus: false, staleTime: 30_000 },
         },
