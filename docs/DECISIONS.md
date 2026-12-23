@@ -156,3 +156,32 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - Owners and admins get `403 mfa_required` on every company route until two-factor is enabled. Creating a company and enabling 2FA stay reachable.
   - Every route must declare `@Public`, `@Authenticated` or `@RequirePermission`; undeclared routes are denied, and a test lists any that lack one.
 - **Why:** PLAN section 7 requires MFA for privileged roles. A guard rule cannot be forgotten route by route.
+
+### ADR-019: The web app reaches the api through a same-origin proxy
+
+- **Status:** Accepted (2026-12-22). Built with `apps/web`.
+- **Decision:**
+  - Next.js rewrites `/api/*` and `/v1/*` to the api. The browser only ever talks to the web origin.
+  - `BETTER_AUTH_URL` becomes the web origin, so email links and cookies match what the browser sees.
+  - The api still allows CORS for `WEB_ORIGIN` only, with credentials, as defence in depth.
+- **Why:** first-party cookies (`SameSite=Lax`) with no cross-site cookie or CORS edge cases, and the api does not need to be public.
+
+### ADR-020: Rate limits per client IP, with the IP resolved by Fastify only
+
+- **Status:** Accepted (2026-12-22)
+- **Decision:**
+  - Fastify `trustProxy` is a list (`TRUST_PROXY`, default loopback + private ranges), not `true`. A direct caller cannot pick its IP with `X-Forwarded-For`.
+  - Better Auth reads the client IP only from `x-synchub-client-ip`, which the bridge always overwrites with `req.ip`.
+  - Better Auth limits auth routes (5/min for sign-in, sign-up and 2FA; 3 per 15 min for reset and verification emails). `@fastify/rate-limit` limits `/v1/*` per IP (`API_RATE_LIMIT_PER_MIN`, default 300). Health and metrics are never limited.
+  - Both use in-memory stores for now. **Move them to Redis before running more than one api instance (M6).**
+- **Why:** password and TOTP guessing must be bounded from day one. Memory stores are enough for a single instance and add no dependency.
+- **Note:** in dev, host traffic through Docker's published port arrives from a private address and is trusted. In production, narrow `TRUST_PROXY` to the real proxy addresses.
+
+### ADR-021: pgbouncer authenticates app roles with auth_query
+
+- **Status:** Accepted (2026-12-22)
+- **Decision:**
+  - pgbouncer logs in as `pgbouncer_auth` and calls `pgbouncer.get_auth()`, a `SECURITY DEFINER` function that returns the SCRAM verifier for an allow-list of roles (`app_rw`, `worker_rw`) and never for a superuser.
+  - The api connects through pgbouncer in transaction mode. Migrations stay on direct Postgres.
+  - The function reads `pg_shadow`, so the migrator must be a superuser (as for ADR-016).
+- **Why:** no copies of app passwords in pgbouncer's userlist, password rotation needs no pgbouncer change, and the superuser cannot be reached through the pool.

@@ -3,12 +3,20 @@ import type { Auth } from './auth';
 
 const DROP_REQUEST_HEADERS = new Set(['content-length', 'transfer-encoding', 'connection']);
 
-export function toWebHeaders(raw: FastifyRequest['headers']): Headers {
+/**
+ * The only header Better Auth reads the client IP from (rate limits, session ip_address).
+ * It is always overwritten with Fastify's `req.ip`, which honours TRUST_PROXY, so a value sent by
+ * the caller (or a raw X-Forwarded-For) is never believed.
+ */
+export const CLIENT_IP_HEADER = 'x-synchub-client-ip';
+
+export function toWebHeaders(raw: FastifyRequest['headers'], clientIp: string): Headers {
   const headers = new Headers();
   for (const [key, value] of Object.entries(raw)) {
     if (value === undefined || DROP_REQUEST_HEADERS.has(key)) continue;
     headers.set(key, Array.isArray(value) ? value.join(', ') : value);
   }
+  headers.set(CLIENT_IP_HEADER, clientIp);
   return headers;
 }
 
@@ -23,7 +31,7 @@ export function mountAuthRoutes(fastify: FastifyInstance, auth: Auth): void {
       const response = await auth.handler(
         new Request(url, {
           method: req.method,
-          headers: toWebHeaders(req.headers),
+          headers: toWebHeaders(req.headers, req.ip),
           body: hasBody ? JSON.stringify(req.body) : undefined,
         }),
       );

@@ -19,7 +19,8 @@ function readDotEnv(): Record<string, string> {
 }
 
 const dotenv = { ...readDotEnv(), ...process.env };
-const APP_PASSWORD = 'test-app-password';
+// Roles are cluster-wide: reuse the dev password so a test run does not lock the dev stack out.
+const APP_PASSWORD = dotenv.APP_DB_PASSWORD ?? 'test-app-password';
 
 export interface TestDb {
   /** Superuser connection used only to seed data (superusers bypass RLS). */
@@ -46,7 +47,9 @@ export async function setupTestDb(dbName = 'synchub_test'): Promise<TestDb> {
   await runMigrations(`${base}/${dbName}`, { app_rw: APP_PASSWORD });
 
   const admin = new Pool({ connectionString: `${base}/${dbName}`, max: 2 });
-  const appUrl = `postgres://app_rw:${APP_PASSWORD}@127.0.0.1:${port}/${dbName}`;
+  // TEST_VIA_PGBOUNCER=1 sends the app connection through pgbouncer (transaction pooling), like prod.
+  const appPort = dotenv.TEST_VIA_PGBOUNCER === '1' ? (dotenv.PGBOUNCER_HOST_PORT ?? '6442') : port;
+  const appUrl = `postgres://app_rw:${encodeURIComponent(APP_PASSWORD)}@127.0.0.1:${appPort}/${dbName}`;
   const app = createDb(appUrl, { max: 4 });
   return {
     admin,

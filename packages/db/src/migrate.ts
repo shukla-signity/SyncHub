@@ -8,6 +8,7 @@ export const MIGRATIONS_DIR = join(__dirname, '..', 'migrations');
 export interface RolePasswords {
   app_rw?: string;
   worker_rw?: string;
+  pgbouncer_auth?: string;
 }
 
 /** Quotes a string as an SQL literal (ALTER ROLE cannot take bind parameters). */

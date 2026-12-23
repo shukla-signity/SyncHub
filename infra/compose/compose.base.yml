@@ -51,11 +51,17 @@ services:
     <<: *common
     profiles: [core]
     image: edoburu/pgbouncer:v1.23.1-p2
+    # pgbouncer logs in as pgbouncer_auth (the only entry in its userlist) and looks up the other
+    # roles with auth_query. pgbouncer.get_auth() allows app_rw and worker_rw only, so superusers and
+    # the migrator can never connect through the pool. Created by migration 0003.
     environment:
       DB_HOST: postgres
-      DB_USER: ${POSTGRES_USER:?set in .env}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      DB_USER: pgbouncer_auth
+      DB_PASSWORD: ${PGBOUNCER_AUTH_PASSWORD:?set in .env}
       DB_NAME: ${POSTGRES_DB:-synchub}
+      AUTH_USER: pgbouncer_auth
+      # $$ escapes $ for compose; pgbouncer receives $1.
+      AUTH_QUERY: SELECT usename, passwd FROM pgbouncer.get_auth($$1)
       POOL_MODE: transaction
       AUTH_TYPE: scram-sha-256
       MAX_CLIENT_CONN: '200'
@@ -64,7 +70,12 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -p 5432']
+      # As pgbouncer_auth (in the userlist), so the probe never triggers an auth_query.
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -h 127.0.0.1 -p 5432 -U pgbouncer_auth -d ${POSTGRES_DB:-synchub}',
+        ]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -116,15 +127,16 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${COMPOSE_OTLP_ENDPOINT-http://alloy:4318}
-      # Connects as app_rw (no BYPASSRLS). Direct to postgres: pgbouncer needs an auth_query for app_rw first.
-      DATABASE_URL: postgres://app_rw:${APP_DB_PASSWORD:?set in .env}@postgres:5432/${POSTGRES_DB:-synchub}
+      # Connects as app_rw (no BYPASSRLS) through pgbouncer (transaction pooling; tenant context is
+      # set per transaction, so it never leaks between pooled connections).
+      DATABASE_URL: postgres://app_rw:${APP_DB_PASSWORD:?set in .env}@pgbouncer:5432/${POSTGRES_DB:-synchub}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set in .env}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3002}
       SMTP_URL: smtp://mailpit:1025
     networks: [app, data]
     depends_on:
-      postgres: { condition: service_healthy }
+      pgbouncer: { condition: service_healthy }
     stop_grace_period: 60s
 
   workers:

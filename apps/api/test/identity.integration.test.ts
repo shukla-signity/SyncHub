@@ -474,3 +474,75 @@ describe('audit log', () => {
     for (const r of raw.rows) expect(r.m).not.toMatch(/sh_[a-f0-9]{12}_|password|token/i);
   });
 });
+
+describe('hardening against the real database', () => {
+  it('/readyz reports Postgres as ready', async () => {
+    const res = await app.inject({ method: 'GET', url: '/readyz' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ status: 'ok', checks: { postgres: 'ok' } });
+  });
+
+  it('records the proxied client IP on the session and ignores a forged client IP header', async () => {
+    await register('ip@x.io');
+    const login = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sign-in/email',
+      // inject() connects from 127.0.0.1, a trusted proxy by default, like the web container.
+      headers: {
+        origin: ORIGIN,
+        'x-forwarded-for': '198.51.100.7',
+        'x-synchub-client-ip': '6.6.6.6',
+      },
+      payload: { email: 'ip@x.io', password: PASSWORD },
+    });
+    expect(login.statusCode).toBe(200);
+    const { rows } = await db.admin.query(
+      `SELECT s.ip_address FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE u.email = 'ip@x.io' ORDER BY s.created_at DESC LIMIT 1`,
+    );
+    expect(rows[0].ip_address).toBe('198.51.100.7');
+
+    // A direct (untrusted) client cannot pick its IP with X-Forwarded-For.
+    const direct = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sign-in/email',
+      remoteAddress: '203.0.113.60',
+      headers: { origin: ORIGIN, 'x-forwarded-for': '198.51.100.8' },
+      payload: { email: 'ip@x.io', password: PASSWORD },
+    });
+    expect(direct.statusCode).toBe(200);
+    const latest = await db.admin.query(
+      `SELECT s.ip_address FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE u.email = 'ip@x.io' ORDER BY s.created_at DESC LIMIT 1`,
+    );
+    expect(latest.rows[0].ip_address).toBe('203.0.113.60');
+  });
+
+  it('limits password guessing per client IP', async () => {
+    const limited = await createApp(
+      testConfig({ DATABASE_URL: db.appUrl, WEB_ORIGIN: ORIGIN, RATE_LIMITS: 'on' }),
+      undefined,
+      { mailer: { send: async () => {} } },
+    );
+    await limited.init();
+    await limited.getHttpAdapter().getInstance().ready();
+    try {
+      const attempt = (remoteAddress: string) =>
+        limited.inject({
+          method: 'POST',
+          url: '/api/auth/sign-in/email',
+          remoteAddress,
+          headers: { origin: ORIGIN },
+          payload: { email: 'flow@x.io', password: 'wrong-password-123' },
+        });
+      const codes: number[] = [];
+      for (let i = 0; i < 7; i++) codes.push((await attempt('203.0.113.50')).statusCode);
+      expect(codes.slice(0, 5).every((c) => c === 401)).toBe(true);
+      expect(codes.slice(5)).toEqual([429, 429]);
+      // Another client is not affected.
+      expect((await attempt('203.0.113.51')).statusCode).toBe(401);
+    } finally {
+      await limited.close();
+    }
+  });
+});

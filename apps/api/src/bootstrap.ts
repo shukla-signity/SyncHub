@@ -10,6 +10,7 @@ import { AppModule } from './app.module';
 import type { ApiConfig } from './config';
 import { createAuth } from './identity/auth';
 import { mountAuthRoutes } from './identity/fastify-auth-route';
+import { registerHttpHardening } from './http-hardening';
 import { createSmtpMailer, type Mailer } from './identity/mailer';
 import { buildApiMetrics } from './metrics/metrics';
 
@@ -36,7 +37,8 @@ export async function createApp(
 
   const adapter = new FastifyAdapter({
     bodyLimit: 1_048_576,
-    trustProxy: true,
+    // Only these hops may set X-Forwarded-For; req.ip is then the real client (used for rate limits).
+    trustProxy: config.TRUST_PROXY,
     // Propagate the caller's request id (bounded length) or generate a UUID.
     requestIdHeader: 'x-request-id',
     genReqId: () => randomUUID(),
@@ -56,6 +58,8 @@ export async function createApp(
     );
   });
 
+  // Awaited so the hooks are in place before any route is added (Better Auth's included).
+  await registerHttpHardening(adapter.getInstance(), config);
   mountAuthRoutes(adapter.getInstance(), auth);
 
   const app = await NestFactory.create<NestFastifyApplication>(
