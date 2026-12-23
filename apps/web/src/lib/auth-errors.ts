@@ -3,6 +3,7 @@ export type AuthError = { code?: string; status?: number; message?: string } | n
 
 const MESSAGES: Record<string, string> = {
   INVALID_EMAIL_OR_PASSWORD: 'Wrong email or password.',
+  INVALID_PASSWORD: 'Wrong password.',
   EMAIL_NOT_VERIFIED: 'Please verify your email first. We can send the link again.',
   USER_ALREADY_EXISTS: 'An account with this email already exists. Try signing in.',
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:

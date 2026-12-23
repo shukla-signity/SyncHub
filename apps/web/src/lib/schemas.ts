@@ -60,3 +60,12 @@ export const companySchema = z.object({
 });
 
 export type CompanyValues = z.infer<typeof companySchema>;
+
+export const passwordConfirmSchema = z.object({
+  password: z.string().min(1, 'Enter your password.'),
+});
+
+export const totpCodeSchema = totpSchema.pick({ code: true });
+
+export type PasswordConfirmValues = z.infer<typeof passwordConfirmSchema>;
+export type TotpCodeValues = z.infer<typeof totpCodeSchema>;
