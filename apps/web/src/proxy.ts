@@ -32,7 +32,7 @@ export const config = {
   // Pages only: the proxied api paths, static assets and health checks are left alone.
   matcher: [
     {
-      source: '/((?!api/|v1/|_next/static|_next/image|favicon.ico|healthz).*)',
+      source: '/((?!api/|v1/|_next/static|_next/image|favicon.ico|icon.svg|healthz).*)',
       missing: [{ type: 'header', key: 'next-router-prefetch' }],
     },
   ],

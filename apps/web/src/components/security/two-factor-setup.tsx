@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
@@ -281,6 +282,11 @@ function TwoFactorEnabled() {
           </Button>
         </form>
       )}
+      <p className="mt-6 text-center text-sm">
+        <Link href="/" className="text-primary hover:underline">
+          Back to dashboard
+        </Link>
+      </p>
     </Card>
   );
 }

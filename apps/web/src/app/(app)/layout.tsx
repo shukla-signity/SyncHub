@@ -1,12 +1,11 @@
 import { AppGate } from '@/components/gate/app-gate';
-import { SetupHeader } from '@/components/gate/setup-header';
+import { AppShell } from '@/components/shell/app-shell';
 
-/** The dashboard area. The full shell (sidebar, company switcher) comes with the dashboard pages. */
+/** The signed-in company area: sidebar, company switcher and user menu around every page. */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <AppGate>
-      <SetupHeader />
-      {children}
+      <AppShell>{children}</AppShell>
     </AppGate>
   );
 }
