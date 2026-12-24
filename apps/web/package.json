@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "build": "next build",
-    "dev": "next dev --port 3002",
-    "start": "next start --port 3002",
+    "dev": "NODE_OPTIONS='--import ./src/forwarded/preload.mts' next dev --port 3002",
+    "start": "NODE_OPTIONS='--import ./src/forwarded/preload.mts' next start --port 3002",
     "typecheck": "next typegen && tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
     "test": "vitest run"
