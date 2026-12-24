@@ -44,3 +44,6 @@ Thumbs.db
 # Test artifacts
 playwright-report/
 test-results/
+
+# Written by `next dev` for coding agents; not project docs.
+apps/web/AGENTS.md

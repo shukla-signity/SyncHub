@@ -1,7 +1,7 @@
 # Services shared by every environment. Start with a profile:
 #   docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core up -d
 # Run from the repo root: --env-file .env is needed because compose looks for .env next to these files.
-# Profiles: core (postgres, pgbouncer, redis, objectstore, mailpit), apps (api + workers),
+# Profiles: core (postgres, pgbouncer, redis, objectstore, mailpit), apps (api, workers, web),
 # observability (prometheus, loki, tempo, alloy, grafana), tunnel (cloudflared, opt-in).
 name: synchub
 
@@ -139,6 +139,28 @@ services:
     depends_on:
       pgbouncer: { condition: service_healthy }
     stop_grace_period: 60s
+
+  # Next.js web app, the only origin browsers talk to: it proxies /api/auth/* and /v1/* to the api
+  # (ADR-019). Only on `app`: it never needs the datastores.
+  web:
+    <<: *common
+    profiles: [apps]
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile
+      target: web
+      # Rewrites are baked in at build time, so the api address is a build arg, not runtime env.
+      args: { APP: web, API_INTERNAL_URL: 'http://api:3000' }
+    image: synchub-web:dev
+    environment:
+      NODE_ENV: production
+      # Empty: the client IP is the TCP peer. Behind Cloudflare Tunnel: cf-connecting-ip (ADR-022).
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+    networks: [app]
+    # Started, not healthy: pages render without the api, and api calls fail visibly until it is up.
+    depends_on:
+      api: { condition: service_started }
+    stop_grace_period: 30s
 
   workers:
     <<: *common

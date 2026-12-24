@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { NextConfig } from 'next';
 
 /**
@@ -17,6 +18,9 @@ const staticSecurityHeaders = [
 
 const config: NextConfig = {
   output: 'standalone',
+  // Trace imports from the monorepo root, so standalone output keeps the `apps/web/server.js`
+  // layout the Docker image expects instead of guessing a root from the nearest lockfile.
+  outputFileTracingRoot: path.join(import.meta.dirname, '../..'),
   poweredByHeader: false,
   reactStrictMode: true,
   // Same-origin proxy (ADR-019): the browser only talks to this origin, so cookies are first-party
