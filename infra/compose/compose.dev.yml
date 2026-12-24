@@ -23,6 +23,9 @@ services:
     ports: ['127.0.0.1:3000:3000']
   workers:
     ports: ['127.0.0.1:3100:3100']
+  # Stop a host `pnpm dev` (also on 3002) before starting this.
+  web:
+    ports: ['127.0.0.1:3002:3002']
 
   grafana:
     ports: ['127.0.0.1:${GRAFANA_HOST_PORT:-3001}:3000']

@@ -176,6 +176,7 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - Both use in-memory stores for now. **Move them to Redis before running more than one api instance (M6).**
 - **Why:** password and TOTP guessing must be bounded from day one. Memory stores are enough for a single instance and add no dependency.
 - **Note:** in dev, host traffic through Docker's published port arrives from a private address and is trusted. In production, narrow `TRUST_PROXY` to the real proxy addresses.
+- **Correction (2026-12-24), see ADR-022:** this assumed the web proxy forwards a trustworthy `X-Forwarded-For`. It did not: Next passes a client-sent value through unchanged, so the limits could be bypassed through the web origin. The api-side rules above still hold. The web server now rebuilds the header itself.
 
 ### ADR-021: pgbouncer authenticates app roles with auth_query
 
@@ -185,3 +186,19 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - The api connects through pgbouncer in transaction mode. Migrations stay on direct Postgres.
   - The function reads `pg_shadow`, so the migrator must be a superuser (as for ADR-016).
 - **Why:** no copies of app passwords in pgbouncer's userlist, password rotation needs no pgbouncer change, and the superuser cannot be reached through the pool.
+
+### ADR-022: The web app runs as a Next standalone image, and its first hop rebuilds X-Forwarded-For
+
+- **Status:** Accepted (2026-12-24). Built in slice 6 of the M1 web work.
+- **Decision:**
+  - The shared Dockerfile gets a `web` target: Next `output: 'standalone'`, run as `node`, with `HOSTNAME=0.0.0.0` (Docker sets it to the container id) and a `/healthz` healthcheck. `runtime` (api, workers) stays the default target.
+  - `API_INTERNAL_URL` is a build arg, because `next build` writes the rewrites into the image. Changing it needs a rebuild.
+  - The `web` container joins only the `app` network, so it cannot reach the datastores. In compose it waits for the api to start, not to be healthy: pages render without the api, and api calls fail visibly.
+  - A Node preload (`apps/web/src/forwarded/preload.mts`, loaded with `--import` in Docker, `pnpm dev` and `pnpm start`) runs before Next on every request. It drops every client-sent proxy header (`x-forwarded-*`, `x-real-ip`, `forwarded`) and sets `x-forwarded-for` to the TCP peer, or to `CLIENT_IP_HEADER` when set.
+  - In production behind Cloudflare Tunnel, `CLIENT_IP_HEADER=cf-connecting-ip`. That header is trusted only because the tunnel is the only way in, so web must never be published directly there.
+- **Why:** Next's rewrite proxy sets `x-forwarded-for` only when it is missing (`??=` in `next/dist/server/base-server.js`). A client could send a new fake IP on every request and bypass the 5/min sign-in and 2FA limits. Found by the slice 6 Docker test: 12 spoofed attempts were never limited; after the fix the 6th gets 429. Rule: **the first hop we own decides the client IP**.
+- **Alternatives:** a Caddy edge proxy (an extra service, and production would still need its own fix), or Next middleware (it cannot see the TCP peer).
+- **Known limits:**
+  - Next exits on SIGTERM without draining in-flight requests. This is acceptable for short web requests, because the api holds the state.
+  - In dev, every browser arrives from the Docker gateway IP, so they share one rate-limit bucket.
+  - The preload patches `http.createServer`. A Next upgrade that creates its server differently would bypass it, and `preload.test.ts` would not notice. Re-run the spoofing check after Next upgrades.
