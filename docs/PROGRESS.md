@@ -5,7 +5,7 @@
 
 ## 📍 Current focus
 
-**M1 – Tenancy and auth: done** (2026-12-24). The api part merged in PR #3. The web part is on `feature/m1-web-auth-pages` (7 slices: pages, Docker image, client-IP fix), ready for a PR into `develop`.
+**M2 – Connector SDK, OAuth, ingestion: in progress.** M1 is done and merged (PR #3, PR #4). The M2 plan has 8 slices, one per session, each opening with a detailed learning plan (design, alternatives, failure modes, tests): 1 SDK ✅ · 2 crypto · 3 DB tables + RLS · 4 OAuth flow · 5 Shopify connector · 6 `apps/ingestion` · 7 outbox relay · 8 Integrations page (owner connects Shopify; Stripe/HubSpot/Sheets/Zendesk shown as "coming"). Branch per slice: `feature/m2-<slice>`.
 
 Start the whole stack from the repo root (run `cp .env.example .env` first in a fresh clone): `docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core --profile apps up -d --build`. The web app is on http://localhost:3002, Mailpit on :8025, and the api on :3000. Add `--profile observability` for Grafana on http://localhost:3001. Stop any host `pnpm dev` first, because it also uses 3002. Host ports are set in `.env`; Postgres is on 5442 because 5432 is taken on the dev machine. After the `core` profile is up for the first time, run `pnpm db:migrate` with the `.env` database variables exported (`set -a; . ./.env; set +a`). It sets the role passwords, and the api cannot log in through pgbouncer until then.
 
@@ -13,12 +13,16 @@ Working preference: explain the design, the problem it solves and the alternativ
 
 ## ▶ Next step
 
-1. Push `feature/m1-web-auth-pages` and open the M1 web PR into `develop` (needs the user's OK).
-2. Start M2 on `feature/m2-connector-sdk`: plan `packages/connectors/sdk` (connector interface + error classification: retryable, rate_limited, auth, permanent), then `packages/crypto` envelope encryption. Read PLAN sections on connectors and ingestion first.
-3. Carried over: a Redis integration test for workers, and a check of SeaweedFS object-lock support before the raw store in M2.
+1. Slice 1 is committed (`bfbddd4`). Push `feature/m2-connector-sdk` and open its PR into `develop` (needs the user's OK).
+2. Slice 2: `packages/crypto` envelope encryption (AES-256-GCM, a DEK per secret, versioned master keys via `*_FILE`). Start by writing its detailed learning plan and wait for the go-ahead.
+3. **Revised order (ADR-024): 1 SDK ✅ → 2 crypto → 3 DB tables → 4 OAuth → 5 Shopify → 7 outbox relay → 6 ingestion → 8 Integrations page.** Ingestion writes `raw_events` + `outbox_events` in one transaction (Redis is not in the webhook path), so the relay comes first. Slice 3 adds the non-partitioned `webhook_receipts` dedupe table and `raw_events.s3_key`.
+4. Carried over: a Redis integration test for workers (with slice 6 or 7), and a check of SeaweedFS object-lock support (slice 6).
 
 ## ❓ Open questions
 
+- **Q4 (before slice 5):** Does the user have a Shopify Partner account, a dev store and an app key/secret?
+- **Q6 (slice 5):** Verify Shopify's current webhook retry window, response timeout and subscription-removal policy (PLAN §6 says ~48 h; newer docs suggest ~4 h). Fix PLAN §6 with slice 6.
+- **Q5 (slice 4):** OAuth state store: Redis `GETDEL` with a 10-minute TTL (recommended) or a Postgres table?
 - **Q3:** Staging host: Oracle Cloud Always Free VM, or keep everything local until M3?
 
 ## 🚧 Blockers
@@ -61,7 +65,7 @@ Working preference: explain the design, the problem it solves and the alternativ
 
 ### M2 – Connector SDK, OAuth, ingestion
 
-- [ ] `packages/connectors/sdk` interface + error classification
+- [x] `packages/connectors/sdk` interface + error classification (`@synchub/connector-sdk`: Connector contract, ConnectorError, HTTP/network classifier, Retry-After parsing, full-jitter backoff + retry decision, secret redaction, fake connector; 105 unit tests; ADR-023)
 - [ ] `packages/crypto` envelope encryption
 - [ ] Tables: providers, connections, connection_credentials, webhook_subscriptions, sync_state, sync_runs, raw_events (partitioned), outbox_events
 - [ ] OAuth flow (state + PKCE)
@@ -126,3 +130,4 @@ Working preference: explain the design, the problem it solves and the alternativ
 | 2026-12-22 | feature/m1-tenancy-auth      | M1 API complete: Better Auth (verify email, reset, TOTP 2FA), default-deny guard with MFA gate, companies/members/invitations/API keys/audit endpoints, 4 SECURITY DEFINER lookups. 10 HTTP isolation tests (mutation-checked) + 19 SQL tests; verified signup through the real Docker stack and Mailpit. Migrations regenerated (unpushed)                                                                                                                       | Web pages                                     |
 | 2026-12-22 | feature/m1-tenancy-auth      | Rebased onto develop. API hardening: CORS (WEB_ORIGIN only), helmet, `trustProxy` narrowed + Better Auth IP from a bridge-set header, auth and `/v1` rate limits, Postgres check in `/readyz` (ADR-020). pgbouncer `auth_query` via `pgbouncer_auth` + allow-listed `get_auth()`; api now uses the pool (ADR-021). Fixed the test helper resetting app_rw's password. 22 unit + 32 integration tests, also via pgbouncer                                          | Web pages (Part B)                            |
 | 2026-12-24 | feature/m1-web-auth-pages    | Slices 6–7: web Docker image (standalone, non-root, app network only) + compose service. The Docker test found a rate-limit bypass: Next passes a client-sent X-Forwarded-For through, so a preload now rebuilds it from the TCP peer or `CLIENT_IP_HEADER` (ADR-022, ADR-020 corrected). Verified: 105 web unit tests, 32 integration tests, isolation via proxy, `/readyz` 503 and recovery with Postgres down, pool use, 38-check browser journey. **M1 done** | Push + PR, then M2 (connector SDK)            |
+| 2026-12-28 | feature/m2-connector-sdk     | M2 planned (8 slices, incl. an Integrations page). Slice 1 built: `packages/connectors/sdk` with the Connector contract, ConnectorError (redacted at construction), status/network classifier (unknown means retryable, capped), Retry-After parser (seconds, decimals, HTTP-date, clamp 15 min), full-jitter backoff (500 ms base, 60 s cap, 8 attempts, 16 for 429), fake connector with HMAC webhooks. 105 tests; lint/typecheck clean                         | Slice 2: `packages/crypto`                    |

@@ -202,3 +202,33 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - Next exits on SIGTERM without draining in-flight requests. This is acceptable for short web requests, because the api holds the state.
   - In dev, every browser arrives from the Docker gateway IP, so they share one rate-limit bucket.
   - The preload patches `http.createServer`. A Next upgrade that creates its server differently would bypass it, and `preload.test.ts` would not notice. Re-run the spoofing check after Next upgrades.
+
+### ADR-023: Connector SDK classifies errors and decides retries; BullMQ does the waiting
+
+- **Status:** Accepted (2026-12-28). Built in M2 slice 1 (`packages/connectors/sdk`, `@synchub/connector-sdk`).
+- **Decision:**
+  - Every connector failure becomes one `ConnectorError` with `kind`: `retryable | rate_limited | auth | permanent`. Workers branch on the kind, never on the provider.
+  - Status mapping: 401/403 → auth; 429 → rate_limited; 408, 425 and 5xx → retryable; other 4xx → permanent. Network codes (`ECONNRESET`, `ETIMEDOUT`, `ENOTFOUND`, undici `UND_ERR_*`, including inside a `fetch failed` cause) and Abort/Timeout errors → retryable.
+  - **Unknown error shapes are `retryable`**, but the attempt cap stops them, so they end in the DLQ, not in a loop. Connectors may override (e.g. 409) in their own `classifyError`.
+  - `decideRetry()` is pure: auth and permanent never retry; retryable stops at 8 attempts, rate_limited at 16. A provider `Retry-After` (seconds, decimals, or HTTP-date; clamped at 15 min; garbage ignored) beats computed backoff. Otherwise **full jitter**: `random(0, min(60 s, 500 ms · 2^(n-1)))`.
+  - The SDK has no retry loop. The worker turns the decision into BullMQ's delay/fail, so a waiting job never blocks a worker.
+  - `ConnectorError` redacts its message at construction and replaces `cause` with a redacted `{name, message, code}` summary. The raw cause object is dropped, because HTTP client errors carry request headers.
+  - A fake connector (`@synchub/connector-sdk/testing`) with HMAC-signed webhooks and scripted failures, for the OAuth, ingestion and worker tests in later slices.
+- **Why:** one place to get failure handling right; jitter avoids synchronised retries across tenants after a provider outage; redacting at construction means no later log call can leak a token.
+- **Alternatives:** per-connector error types (every worker must know every provider); `p-retry`/`axios-retry` (in-process retry loops hold a worker, and BullMQ already retries); plain exponential backoff (thundering herd); equal or decorrelated jitter (fine too, full jitter is simplest).
+- **Known limits:** redaction is pattern-based. A secret format we have not listed (a new provider) passes through, so add its pattern with the connector. 'code'/'state' are only redacted as URL query parameters.
+
+### ADR-024: Webhook ingestion answers 200 only after the event is durably stored; Redis stays out of the request path
+
+- **Status:** Accepted (2026-12-28). Designed after the user asked what happens when SeaweedFS, Postgres or Redis is down. Built in M2 slices 3, 6 and 7.
+- **Decision:**
+  - A webhook is a notification and the provider keeps the data, so **200 only after the event is safely stored, 5xx otherwise** and the provider retries. Outages longer than the provider's retry window are covered by catch-up reconciliation and the webhook subscription audit (M6).
+  - Request order: size check (1 MB → 413) → HMAC (401; needs no DB/S3) → S3 PUT under a deterministic key `raw/{provider}/{account_ref}/{yyyy}/{mm}/{provider_event_id}.json` (date from the provider's event timestamp, so retries overwrite the same object) → **one DB transaction**: find connection, insert `webhook_receipts`, insert `raw_events`, insert `outbox_events` → 200. Any dependency failure → 503.
+  - **Ingestion never talks to Redis.** The outbox relay publishes to BullMQ, so a Redis outage only grows the outbox backlog. Consequence: slice 7 (relay) is built before slice 6 (ingestion).
+  - **Dedupe in a non-partitioned `webhook_receipts`** table, PRIMARY KEY `(provider, account_ref, provider_event_id)`, pruned after 30 days. A unique key on the monthly-partitioned `raw_events` must include the partition column, so a retry across a month boundary would slip through.
+  - Time budget under the provider timeout (Shopify ~5 s, to verify): total 3 s, S3 put 1.5 s, DB pool acquire 0.5 s, statement 1 s; exceeded → fast 503.
+  - Liveness checks only the process; readiness reports DB/S3. Dependency outages must not cause restart loops.
+  - Unknown or disconnected shop → 200 and ignored (best-effort delete of the S3 object). Orphan S3 objects (S3 OK, DB failed) are harmless and removed by an M6 sweeper after 7 days.
+- **Why:** every partial failure (S3 OK/DB fail, commit OK/response lost, concurrent duplicates, month-boundary retries) ends in exactly one stored event, and no 200 is ever sent for an event we could lose.
+- **Alternatives:** enqueue directly from ingestion (Redis down means lost or duplicated events); accept with 200 after the S3 write and ingest later from S3 (faster ack, but needs a reliable S3 scanner and gives no DB-level dedupe at request time); store payloads inline in Postgres as a fallback when S3 is down (more moving parts; provider retries already cover it).
+- **Failure matrix:** 19 cases, in the M2 plan revision and, after slice 6, in PLAN.md §6.
