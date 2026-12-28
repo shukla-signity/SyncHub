@@ -202,3 +202,18 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - Next exits on SIGTERM without draining in-flight requests. This is acceptable for short web requests, because the api holds the state.
   - In dev, every browser arrives from the Docker gateway IP, so they share one rate-limit bucket.
   - The preload patches `http.createServer`. A Next upgrade that creates its server differently would bypass it, and `preload.test.ts` would not notice. Re-run the spoofing check after Next upgrades.
+
+### ADR-023: Connector SDK classifies errors and decides retries; BullMQ does the waiting
+
+- **Status:** Accepted (2026-12-28). Built in M2 slice 1 (`packages/connectors/sdk`, `@synchub/connector-sdk`).
+- **Decision:**
+  - Every connector failure becomes one `ConnectorError` with `kind`: `retryable | rate_limited | auth | permanent`. Workers branch on the kind, never on the provider.
+  - Status mapping: 401/403 → auth; 429 → rate_limited; 408, 425 and 5xx → retryable; other 4xx → permanent. Network codes (`ECONNRESET`, `ETIMEDOUT`, `ENOTFOUND`, undici `UND_ERR_*`, including inside a `fetch failed` cause) and Abort/Timeout errors → retryable.
+  - **Unknown error shapes are `retryable`**, but the attempt cap stops them, so they end in the DLQ, not in a loop. Connectors may override (e.g. 409) in their own `classifyError`.
+  - `decideRetry()` is pure: auth and permanent never retry; retryable stops at 8 attempts, rate_limited at 16. A provider `Retry-After` (seconds, decimals, or HTTP-date; clamped at 15 min; garbage ignored) beats computed backoff. Otherwise **full jitter**: `random(0, min(60 s, 500 ms · 2^(n-1)))`.
+  - The SDK has no retry loop. The worker turns the decision into BullMQ's delay/fail, so a waiting job never blocks a worker.
+  - `ConnectorError` redacts its message at construction and replaces `cause` with a redacted `{name, message, code}` summary. The raw cause object is dropped, because HTTP client errors carry request headers.
+  - A fake connector (`@synchub/connector-sdk/testing`) with HMAC-signed webhooks and scripted failures, for the OAuth, ingestion and worker tests in later slices.
+- **Why:** one place to get failure handling right; jitter avoids synchronised retries across tenants after a provider outage; redacting at construction means no later log call can leak a token.
+- **Alternatives:** per-connector error types (every worker must know every provider); `p-retry`/`axios-retry` (in-process retry loops hold a worker, and BullMQ already retries); plain exponential backoff (thundering herd); equal or decorrelated jitter (fine too, full jitter is simplest).
+- **Known limits:** redaction is pattern-based. A secret format we have not listed (a new provider) passes through, so add its pattern with the connector. 'code'/'state' are only redacted as URL query parameters.
