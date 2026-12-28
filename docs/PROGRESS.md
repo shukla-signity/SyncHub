@@ -13,13 +13,15 @@ Working preference: explain the design, the problem it solves and the alternativ
 
 ## ▶ Next step
 
-1. Review and commit slice 1 on `feature/m2-connector-sdk`, then open its PR into `develop` (needs the user's OK).
+1. Slice 1 is committed (`bfbddd4`). Push `feature/m2-connector-sdk` and open its PR into `develop` (needs the user's OK).
 2. Slice 2: `packages/crypto` envelope encryption (AES-256-GCM, a DEK per secret, versioned master keys via `*_FILE`). Start by writing its detailed learning plan and wait for the go-ahead.
-3. Carried over: a Redis integration test for workers (with slice 6 or 7), and a check of SeaweedFS object-lock support (slice 6).
+3. **Revised order (ADR-024): 1 SDK ✅ → 2 crypto → 3 DB tables → 4 OAuth → 5 Shopify → 7 outbox relay → 6 ingestion → 8 Integrations page.** Ingestion writes `raw_events` + `outbox_events` in one transaction (Redis is not in the webhook path), so the relay comes first. Slice 3 adds the non-partitioned `webhook_receipts` dedupe table and `raw_events.s3_key`.
+4. Carried over: a Redis integration test for workers (with slice 6 or 7), and a check of SeaweedFS object-lock support (slice 6).
 
 ## ❓ Open questions
 
 - **Q4 (before slice 5):** Does the user have a Shopify Partner account, a dev store and an app key/secret?
+- **Q6 (slice 5):** Verify Shopify's current webhook retry window, response timeout and subscription-removal policy (PLAN §6 says ~48 h; newer docs suggest ~4 h). Fix PLAN §6 with slice 6.
 - **Q5 (slice 4):** OAuth state store: Redis `GETDEL` with a 10-minute TTL (recommended) or a Postgres table?
 - **Q3:** Staging host: Oracle Cloud Always Free VM, or keep everything local until M3?
 
