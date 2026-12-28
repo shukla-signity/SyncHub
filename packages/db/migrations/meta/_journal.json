@@ -29,6 +29,34 @@
       "when": 1797948062268,
       "tag": "0003_pgbouncer_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798456700336,
+      "tag": "0004_connectors_ingestion",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798456760249,
+      "tag": "0005_connectors_rls_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798457298610,
+      "tag": "0006_partitions_utc",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798462541073,
+      "tag": "0007_oauth_states",
+      "breakpoints": true
     }
   ]
 }

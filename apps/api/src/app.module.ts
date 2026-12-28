@@ -6,6 +6,7 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import type { Keyring } from '@synchub/crypto';
 import type { DbHandle } from '@synchub/db';
 import type { Logger } from '@synchub/observability';
 import { LoggerModule } from 'nestjs-pino';
@@ -20,6 +21,9 @@ import { METRICS, type ApiMetrics } from './metrics/metrics';
 import { ApiKeysController } from './api-keys/api-keys.controller';
 import { AuditController } from './audit/audit.controller';
 import { AuditService } from './audit/audit.service';
+import { ConnectionsController } from './connections/connections.controller';
+import { CONNECTORS, type ConnectorRegistry, KEYRING } from './connections/connector-registry';
+import { OAuthService } from './connections/oauth.service';
 import type { Auth } from './identity/auth';
 import { AuthGuard } from './identity/auth.guard';
 import type { Mailer } from './identity/mailer';
@@ -36,6 +40,7 @@ export const CONTROLLERS = [
   MembersController,
   ApiKeysController,
   AuditController,
+  ConnectionsController,
   WhoAmIController,
 ];
 
@@ -66,6 +71,8 @@ export class AppModule {
     db: DbHandle;
     auth: Auth;
     mailer: Mailer;
+    keyring: Keyring;
+    connectors: ConnectorRegistry;
   }): DynamicModule {
     return {
       module: AppModule,
@@ -97,10 +104,13 @@ export class AppModule {
         { provide: DB, useValue: deps.db },
         { provide: AUTH, useValue: deps.auth },
         { provide: MAILER, useValue: deps.mailer },
+        { provide: KEYRING, useValue: deps.keyring },
+        { provide: CONNECTORS, useValue: deps.connectors },
         // Default-deny: every route must declare @Public, @Authenticated or @RequirePermission.
         { provide: APP_GUARD, useClass: AuthGuard },
         TenantService,
         AuditService,
+        OAuthService,
         DbLifecycle,
         DbReadiness,
       ],

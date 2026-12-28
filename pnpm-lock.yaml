@@ -62,6 +62,12 @@ importers:
       '@synchub/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@synchub/connector-sdk':
+        specifier: workspace:*
+        version: link:../../packages/connectors/sdk
+      '@synchub/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
       '@synchub/db':
         specifier: workspace:*
         version: link:../../packages/db

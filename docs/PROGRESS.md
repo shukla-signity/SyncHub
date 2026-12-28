@@ -5,7 +5,7 @@
 
 ## 📍 Current focus
 
-**M2 – Connector SDK, OAuth, ingestion: in progress.** M1 is done and merged (PR #3, PR #4). The M2 plan has 8 slices, one per session, each opening with a detailed learning plan (design, alternatives, failure modes, tests): 1 SDK ✅ · 2 crypto ✅ · 3 DB tables + RLS · 4 OAuth flow · 5 Shopify connector · 6 `apps/ingestion` · 7 outbox relay · 8 Integrations page (owner connects Shopify; Stripe/HubSpot/Sheets/Zendesk shown as "coming"). Branch per slice: `feature/m2-<slice>`.
+**M2 – Connector SDK, OAuth, ingestion: in progress.** M1 is done and merged (PR #3, PR #4). The M2 plan has 8 slices, one per session, each opening with a detailed learning plan (design, alternatives, failure modes, tests): 1 SDK ✅ · 2 crypto ✅ · 3 DB tables + RLS ✅ · 4 OAuth flow ✅ · 5 Shopify connector · 6 `apps/ingestion` · 7 outbox relay · 8 Integrations page (owner connects Shopify; Stripe/HubSpot/Sheets/Zendesk shown as "coming"). Branch per slice: `feature/m2-<slice>`.
 
 Start the whole stack from the repo root (run `cp .env.example .env` first in a fresh clone): `docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core --profile apps up -d --build`. The web app is on http://localhost:3002, Mailpit on :8025, and the api on :3000. Add `--profile observability` for Grafana on http://localhost:3001. Stop any host `pnpm dev` first, because it also uses 3002. Host ports are set in `.env`; Postgres is on 5442 because 5432 is taken on the dev machine. After the `core` profile is up for the first time, run `pnpm db:migrate` with the `.env` database variables exported (`set -a; . ./.env; set +a`). It sets the role passwords, and the api cannot log in through pgbouncer until then.
 
@@ -13,16 +13,16 @@ Working preference: explain the design, the problem it solves and the alternativ
 
 ## ▶ Next step
 
-1. Push `feature/m2-connector-sdk` and then `feature/m2-crypto` (stacked on it), and open their PRs into `develop` in that order (needs the user's OK).
-2. Slice 3: `packages/db` tables + RLS (providers, connections, connection_credentials, webhook_subscriptions, webhook_receipts, sync_state, sync_runs, raw_events with `s3_key`, outbox_events). Start by writing its detailed learning plan and wait for the go-ahead.
-3. **Revised order (ADR-024): 1 SDK ✅ → 2 crypto ✅ → 3 DB tables → 4 OAuth → 5 Shopify → 7 outbox relay → 6 ingestion → 8 Integrations page.** Ingestion writes `raw_events` + `outbox_events` in one transaction (Redis is not in the webhook path), so the relay comes first. Slice 3 adds the non-partitioned `webhook_receipts` dedupe table and `raw_events.s3_key`.
-4. Carried over: a Redis integration test for workers (with slice 6 or 7), and a check of SeaweedFS object-lock support (slice 6).
+1. Push `feature/m2-oauth` and open its PR into `develop` (needs the user's OK). PRs #5 and #6 are merged; `feature/m2-db-tables` must be merged first.
+2. Before running the new api: add `ENCRYPTION_KEYS`, `ENCRYPTION_ACTIVE_KEY_VERSION`, `INGESTION_DB_PASSWORD` and `RELAY_DB_PASSWORD` to `.env` (dev values in `.env.example`), then run `pnpm db:migrate`. The api refuses to start without the encryption keys.
+3. Slice 5: Shopify connector. Start with its learning plan and wait for the go-ahead. Needs Q4.
+4. **Order (ADR-024): 1 ✅ → 2 ✅ → 3 ✅ → 4 ✅ → 5 Shopify → 7 outbox relay → 6 ingestion → 8 Integrations page.**
+5. Carried over: a Redis integration test for workers (with slice 6 or 7), and a check of SeaweedFS object-lock support (slice 6).
 
 ## ❓ Open questions
 
 - **Q4 (before slice 5):** Does the user have a Shopify Partner account, a dev store and an app key/secret?
 - **Q6 (slice 5):** Verify Shopify's current webhook retry window, response timeout and subscription-removal policy (PLAN §6 says ~48 h; newer docs suggest ~4 h). Fix PLAN §6 with slice 6.
-- **Q5 (slice 4):** OAuth state store: Redis `GETDEL` with a 10-minute TTL (recommended) or a Postgres table?
 - **Q3:** Staging host: Oracle Cloud Always Free VM, or keep everything local until M3?
 
 ## 🚧 Blockers
@@ -67,8 +67,8 @@ Working preference: explain the design, the problem it solves and the alternativ
 
 - [x] `packages/connectors/sdk` interface + error classification (`@synchub/connector-sdk`: Connector contract, ConnectorError, HTTP/network classifier, Retry-After parsing, full-jitter backoff + retry decision, secret redaction, fake connector; 105 unit tests; ADR-023)
 - [x] `packages/crypto` envelope encryption (`@synchub/crypto`: AES-256-GCM, a DEK per secret, versioned master keys, AAD binding, `rewrap`; 50 unit tests; ADR-025)
-- [ ] Tables: providers, connections, connection_credentials, webhook_subscriptions, sync_state, sync_runs, raw_events (partitioned), outbox_events
-- [ ] OAuth flow (state + PKCE)
+- [x] Tables + RLS: providers, connections, connection_credentials, webhook_subscriptions, sync_state, sync_runs, webhook_receipts, raw_events (partitioned), outbox_events; roles `ingestion_rw` and `relay_rw`; 41 db integration tests (ADR-026)
+- [x] OAuth flow (one-time state in Postgres + PKCE; start and callback endpoints, encrypted token storage, `connection.activated` event; 31 api integration tests; ADR-027)
 - [ ] `apps/ingestion`: HMAC verification, dedupe, MinIO raw store, enqueue
 - [ ] Outbox relay
 - [ ] Shopify connector: auth + webhooks
@@ -132,3 +132,5 @@ Working preference: explain the design, the problem it solves and the alternativ
 | 2026-12-24 | feature/m1-web-auth-pages    | Slices 6–7: web Docker image (standalone, non-root, app network only) + compose service. The Docker test found a rate-limit bypass: Next passes a client-sent X-Forwarded-For through, so a preload now rebuilds it from the TCP peer or `CLIENT_IP_HEADER` (ADR-022, ADR-020 corrected). Verified: 105 web unit tests, 32 integration tests, isolation via proxy, `/readyz` 503 and recovery with Postgres down, pool use, 38-check browser journey. **M1 done** | Push + PR, then M2 (connector SDK)            |
 | 2026-12-28 | feature/m2-connector-sdk     | M2 planned (8 slices, incl. an Integrations page). Slice 1 built: `packages/connectors/sdk` with the Connector contract, ConnectorError (redacted at construction), status/network classifier (unknown means retryable, capped), Retry-After parser (seconds, decimals, HTTP-date, clamp 15 min), full-jitter backoff (500 ms base, 60 s cap, 8 attempts, 16 for 429), fake connector with HMAC webhooks. 105 tests; lint/typecheck clean                         | Slice 2: `packages/crypto`                    |
 | 2026-12-28 | feature/m2-crypto            | Recorded the webhook failure design (ADR-024). Slice 2 built: `packages/crypto` envelope encryption with AAD per row, versioned keyring from `ENCRYPTION_KEYS(_FILE)`, `rewrap` for rotation; `.env.example` has a dev-only key. 50 tests; lint/typecheck clean                                                                                                                                                                                                   | Slice 3: DB tables + RLS                      |
+| 2026-12-28 | feature/m2-db-tables         | Slice 3 built: 9 tables, partitioned `raw_events`, RLS, narrow ingestion and relay roles, one live owner per shop (ADR-026). 41 db + 13 api integration tests green; upgrade checked on a copy of the dev database                                                                                                                                                                                                                                                | Slice 4: OAuth flow                           |
+| 2026-12-28 | feature/m2-oauth             | Slice 4 built: OAuth connect flow, proven with the fake connector (ADR-027). OAuth query parameters are now redacted in traces. 42 db + 44 api integration tests green, direct and through pgbouncer; upgrade checked on a copy of the dev database                                                                                                                                                                                                               | Slice 5: Shopify connector                    |

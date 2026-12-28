@@ -20,6 +20,8 @@
     "@nestjs/core": "^12.7.4",
     "@nestjs/platform-fastify": "^12.7.4",
     "@synchub/config": "workspace:*",
+    "@synchub/connector-sdk": "workspace:*",
+    "@synchub/crypto": "workspace:*",
     "@synchub/db": "workspace:*",
     "@synchub/observability": "workspace:*",
     "better-auth": "^1.7.31",

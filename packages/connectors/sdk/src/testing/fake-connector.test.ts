@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { decideRetry } from '../backoff';
 import { ConnectorError, isConnectorError } from '../errors';
 import type { ConnectionContext, Connector, InboundWebhook } from '../types';
-import { createFakeConnector, signFakeWebhook } from './fake-connector';
+import { createFakeConnector, signFakeCallback, signFakeWebhook } from './fake-connector';
 
 const ctx: ConnectionContext = {
   tenantId: 't1',
@@ -39,6 +39,35 @@ describe('fake connector', () => {
     );
     expect(url.searchParams.get('state')).toBe('s1');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+  });
+
+  it.each([
+    [' Shop-1.FAKE.example ', 'shop-1.fake.example'],
+    ['shop.fake.example.evil.com', null],
+    ['https://shop.fake.example', null],
+    ['', null],
+  ])('normalises the account %j to %j', (input, expected) => {
+    expect(createFakeConnector().auth.normalizeAccountRef!(input)).toBe(expected);
+  });
+
+  describe('callback verification', () => {
+    const { auth } = createFakeConnector();
+    const accountRef = 'shop.fake.example';
+    const query = { code: 'c1', state: 's1', account: accountRef };
+    const hmac = signFakeCallback(query);
+
+    it('accepts a signed callback for the requested account', () => {
+      expect(auth.verifyCallback!({ query: { ...query, hmac }, accountRef })).toBe(true);
+    });
+    it('rejects a missing signature, a changed code and another account', () => {
+      expect(auth.verifyCallback!({ query, accountRef })).toBe(false);
+      expect(auth.verifyCallback!({ query: { ...query, code: 'c2', hmac }, accountRef })).toBe(
+        false,
+      );
+      expect(
+        auth.verifyCallback!({ query: { ...query, hmac }, accountRef: 'other.fake.example' }),
+      ).toBe(false);
+    });
   });
 
   it('registers, lists and unregisters subscriptions', async () => {

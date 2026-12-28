@@ -18,6 +18,7 @@ export interface FakeConnectorOptions {
  * An in-memory provider for tests of the OAuth flow, ingestion and workers.
  * Webhook format: header `x-fake-event-id`, `x-fake-topic`, `x-fake-account`,
  * `x-fake-hmac` = base64(HMAC-SHA256(secret, rawBody)); body is JSON.
+ * OAuth callback: `code`, `state`, `account` and `hmac` (see signFakeCallback).
  */
 export function createFakeConnector(opts: FakeConnectorOptions = {}): Connector & {
   subscriptions: WebhookSubscription[];
@@ -42,6 +43,10 @@ export function createFakeConnector(opts: FakeConnectorOptions = {}): Connector 
       rateLimit: { strategy: 'fixed_window', capacity: 100, rate: 10 },
     },
     auth: {
+      normalizeAccountRef(input) {
+        const ref = input.trim().toLowerCase();
+        return /^[a-z0-9-]{1,60}\.fake\.example$/.test(ref) ? ref : null;
+      },
       authorizeUrl({ state, redirectUri, pkceChallenge }) {
         const url = new URL('https://fake.example/oauth/authorize');
         url.searchParams.set('state', state);
@@ -52,9 +57,16 @@ export function createFakeConnector(opts: FakeConnectorOptions = {}): Connector 
         }
         return url.toString();
       },
-      async exchangeCode({ code }) {
+      verifyCallback({ query, accountRef }) {
+        if (query.account !== accountRef) return false;
+        return safeEqual(query.hmac ?? '', signFakeCallback(query, secret));
+      },
+      async exchangeCode({ code, accountRef }) {
         maybeFail();
-        return { accessToken: `fake-token-for-${code}`, scopes: ['read_things'] };
+        return {
+          tokens: { accessToken: `fake-token-for-${code}`, scopes: ['read_things'] },
+          accountRef: accountRef ?? 'acct-1',
+        };
       },
       async refresh(ctx) {
         maybeFail();
@@ -81,13 +93,7 @@ export function createFakeConnector(opts: FakeConnectorOptions = {}): Connector 
         return [...subscriptions];
       },
       verify({ headers, rawBody }) {
-        const given = headers['x-fake-hmac'];
-        if (!given) return false;
-        const expected = signFakeWebhook(rawBody, secret);
-        const a = Buffer.from(given);
-        const b = Buffer.from(expected);
-        // Length check first: timingSafeEqual throws on unequal lengths.
-        return a.length === b.length && timingSafeEqual(a, b);
+        return safeEqual(headers['x-fake-hmac'] ?? '', signFakeWebhook(rawBody, secret));
       },
       parse({ headers, rawBody }): RawEvent[] {
         return [
@@ -106,4 +112,24 @@ export function createFakeConnector(opts: FakeConnectorOptions = {}): Connector 
 
 export function signFakeWebhook(rawBody: Buffer | string, secret = 'fake-webhook-secret'): string {
   return createHmac('sha256', secret).update(rawBody).digest('base64');
+}
+
+/** Signs the other callback parameters, sorted by name, the way Shopify does. */
+export function signFakeCallback(
+  query: Readonly<Record<string, string>>,
+  secret = 'fake-webhook-secret',
+): string {
+  const message = Object.keys(query)
+    .filter((k) => k !== 'hmac')
+    .sort()
+    .map((k) => `${k}=${query[k]}`)
+    .join('&');
+  return createHmac('sha256', secret).update(message).digest('hex');
+}
+
+function safeEqual(given: string, expected: string): boolean {
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  // Length check first: timingSafeEqual throws on unequal lengths.
+  return a.length === b.length && timingSafeEqual(a, b);
 }

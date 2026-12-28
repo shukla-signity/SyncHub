@@ -29,6 +29,10 @@ export interface TestDb {
   app: DbHandle;
   /** URL of the app_rw connection, for services that create their own pool. */
   appUrl: string;
+  /** The other service roles, for grant and RLS tests. */
+  worker: DbHandle;
+  ingestion: DbHandle;
+  relay: DbHandle;
   close(): Promise<void>;
 }
 
@@ -44,19 +48,34 @@ export async function setupTestDb(dbName = 'synchub_test'): Promise<TestDb> {
   await root.query(`CREATE DATABASE ${dbName}`);
   await root.end();
 
-  await runMigrations(`${base}/${dbName}`, { app_rw: APP_PASSWORD });
+  // Keys are role names; values come from .env for the same reason as APP_PASSWORD.
+  const passwords = {
+    app_rw: APP_PASSWORD,
+    worker_rw: dotenv.WORKER_DB_PASSWORD ?? 'test-worker-password',
+    ingestion_rw: dotenv.INGESTION_DB_PASSWORD ?? 'test-ingestion-password',
+    relay_rw: dotenv.RELAY_DB_PASSWORD ?? 'test-relay-password',
+  };
+  await runMigrations(`${base}/${dbName}`, passwords);
 
   const admin = new Pool({ connectionString: `${base}/${dbName}`, max: 2 });
   // TEST_VIA_PGBOUNCER=1 sends the app connection through pgbouncer (transaction pooling), like prod.
   const appPort = dotenv.TEST_VIA_PGBOUNCER === '1' ? (dotenv.PGBOUNCER_HOST_PORT ?? '6442') : port;
-  const appUrl = `postgres://app_rw:${encodeURIComponent(APP_PASSWORD)}@127.0.0.1:${appPort}/${dbName}`;
+  const urlFor = (role: keyof typeof passwords) =>
+    `postgres://${role}:${encodeURIComponent(passwords[role])}@127.0.0.1:${appPort}/${dbName}`;
+  const appUrl = urlFor('app_rw');
   const app = createDb(appUrl, { max: 4 });
+  const worker = createDb(urlFor('worker_rw'), { max: 2 });
+  const ingestion = createDb(urlFor('ingestion_rw'), { max: 4 });
+  const relay = createDb(urlFor('relay_rw'), { max: 2 });
   return {
     admin,
     app,
     appUrl,
+    worker,
+    ingestion,
+    relay,
     close: async () => {
-      await app.close();
+      await Promise.all([app.close(), worker.close(), ingestion.close(), relay.close()]);
       await admin.end();
     },
   };

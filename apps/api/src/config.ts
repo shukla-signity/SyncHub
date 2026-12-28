@@ -12,6 +12,11 @@ export const apiEnvSchema = baseEnvSchema.extend({
   BETTER_AUTH_URL: z.string().url().default('http://localhost:3000'),
   /** The web app origin: allowed for CORS/CSRF and used in email links. */
   WEB_ORIGIN: z.string().url().default('http://localhost:3002'),
+  /** Master keys for stored OAuth tokens; the format is checked by the keyring at boot (ADR-025). */
+  ENCRYPTION_KEYS: z.string().min(1),
+  ENCRYPTION_ACTIVE_KEY_VERSION: z.coerce.number().int().positive(),
+  /** How long a provider may take to swap an OAuth code for tokens. */
+  OAUTH_EXCHANGE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
   SMTP_URL: z.string().url().default('smtp://localhost:1025'),
   MAIL_FROM: z.string().default('SyncHub <no-reply@synchub.local>'),
   INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(72),

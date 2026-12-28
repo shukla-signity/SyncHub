@@ -12,7 +12,7 @@ export interface RateLimitPolicy {
 }
 
 export interface ConnectorMeta {
-  /** Stable key, matches providers.key in the DB: 'shopify', 'stripe', … */
+  /** Stable key, matches providers.code in the DB: 'shopify', 'stripe', … */
   provider: string;
   displayName: string;
   /** Pinned provider API version, e.g. '2026-10'. Never "latest". */
@@ -45,6 +45,21 @@ export interface ExchangeParams {
   code: string;
   redirectUri: string;
   pkceVerifier?: string;
+  accountRef?: string;
+  /** Aborts the HTTP call when the caller's time budget runs out. */
+  signal?: AbortSignal;
+}
+
+export interface ExchangeResult {
+  tokens: TokenSet;
+  /** The account the tokens belong to, normalised. Some providers only reveal it here. */
+  accountRef: string;
+}
+
+export interface CallbackParams {
+  /** Every query parameter the provider sent back. Untrusted until verifyCallback says yes. */
+  query: Readonly<Record<string, string>>;
+  /** The account the user asked to connect, saved with the state. */
   accountRef?: string;
 }
 
@@ -88,8 +103,19 @@ export interface Page<T> {
 }
 
 export interface ConnectorAuth {
+  /**
+   * For providers where the user names the account first (Shopify: the shop domain). Returns the
+   * canonical form, or null when it is not valid. Its presence makes accountRef required.
+   */
+  normalizeAccountRef?(input: string): string | null;
   authorizeUrl(params: AuthorizeParams): string;
-  exchangeCode(params: ExchangeParams): Promise<TokenSet>;
+  /**
+   * Provider-specific proof that the callback is genuine (Shopify: HMAC over the query, and the
+   * shop matches the one requested). Must use a timing-safe compare.
+   */
+  verifyCallback?(params: CallbackParams): boolean;
+  /** tokens.scopes must list every scope in meta.scopes that was granted, even if implied. */
+  exchangeCode(params: ExchangeParams): Promise<ExchangeResult>;
   /** Providers without refresh tokens (Shopify offline tokens) return the tokens unchanged. */
   refresh(ctx: ConnectionContext): Promise<TokenSet>;
   revoke(ctx: ConnectionContext): Promise<void>;
