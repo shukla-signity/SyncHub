@@ -135,6 +135,9 @@ services:
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3002}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3002}
       SMTP_URL: smtp://mailpit:1025
+      # Encrypts stored OAuth tokens (ADR-025).
+      ENCRYPTION_KEYS: ${ENCRYPTION_KEYS:?set in .env}
+      ENCRYPTION_ACTIVE_KEY_VERSION: ${ENCRYPTION_ACTIVE_KEY_VERSION:?set in .env}
     networks: [app, data]
     depends_on:
       pgbouncer: { condition: service_healthy }

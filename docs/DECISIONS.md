@@ -265,3 +265,20 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - `raw_events` partitions use a SQL function like `audit_logs`, not pg_partman.
 - **Alternatives:** a BYPASSRLS role for ingestion and relay (one bug exposes every table); `worker_rw` for both (no new passwords, but a break-in at ingestion reaches the tokens).
 - **To do:** a scheduled job must keep adding monthly partitions and call the prune function (M6). Slice 4 must handle a shop still live under another company when its new owner connects it.
+
+### ADR-027: OAuth connects use a one-time state in Postgres, and the tenant always comes from the session
+
+- **Status:** Accepted (2026-12-28). Built in M2 slice 4 (`apps/api/src/connections`, migration `0007`). Closes Q5.
+- **Decision:**
+  - The state is 256 random bits. `oauth_states` stores only its SHA-256 hash with the tenant, user, provider and requested account, for 10 minutes. The PKCE verifier is stored encrypted.
+  - The callback first uses up the state with one `DELETE … RETURNING`, committed before anything else, so a link never works twice. RLS adds the company check, so switching company mid-flow ends in `invalid_state`.
+  - The code exchange runs outside any DB transaction, with a 10 s limit (`OAUTH_EXCHANGE_TIMEOUT_MS`), and is never retried, because a code works once.
+  - One transaction then saves the connection, the encrypted tokens, the audit row and the outbox event `connection.activated`. A per-account advisory lock makes simultaneous connects of one account safe.
+  - Tokens are encrypted with AAD `tenant:<id>|connection:<id>|access_token` or `refresh_token` (`tokenAad()`). Workers need the same string.
+  - **An account live in another company is refused** (`account_in_use`), without naming that company. The new token is dropped, not revoked, because revoking could cut off the other company. To move a shop, disconnect it there first.
+  - The callback is a page load, so every failure, including the auth guard's, redirects to `/integrations?error=<code>`.
+  - API keys cannot connect accounts (`user_required`).
+  - OpenTelemetry recorded query strings, so `code`, `state` and `hmac` are now redacted in spans.
+- **Why:** the api already depends on Postgres and the callback cannot finish without it. Redis would add a dependency and a failure mode for a flow people run a few times a month.
+- **Alternatives:** Redis `GETDEL`; a signed state with no storage (cannot be made one-time); moving a shop to the newest company automatically (any shop staff who can install apps could cut off another company).
+- **To do:** slice 5 adds Shopify to the registry in `bootstrap.ts` and consumes `connection.activated`; slice 8 builds `/integrations` with a message per error code.

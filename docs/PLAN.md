@@ -121,7 +121,7 @@ interface Connector {
 | `webhook_subscriptions` | tenant_id, connection_id, topic, external_id, address, status, last_verified_at | Audited daily |
 | `sync_state` | tenant_id, connection_id, entity, cursor jsonb, last_full_sync_at, high_watermark | UNIQUE(connection_id, entity) |
 | `sync_runs` | tenant_id, connection_id, kind (backfill/reconcile/resync), entity, status, total, processed, failed, started_at, finished_at | Progress shown in the UI |
-| `oauth_states` | state_hash, tenant_id, user_id, provider, pkce_verifier_enc, expires_at | Or kept in Redis with a TTL |
+| `oauth_states` | state_hash PK, tenant_id, user_id, provider, account_ref, enc_pkce_verifier, expires_at | One-time, 10 minutes, deleted by the callback (ADR-027) |
 
 ### 4.4 Ingestion
 | `raw_events` (partitioned monthly by received_at) | tenant_id, connection_id, provider, provider_event_id, topic, received_at, s3_key, payload_hash, status (received/processed/skipped_stale/failed), processed_at, error. Duplicates are checked in `webhook_receipts` (ADR-024, ADR-026) |
@@ -180,7 +180,7 @@ interface Connector {
 **A. Onboarding:** signup (Better Auth or Keycloak) → create tenant, owner membership and trial subscription → "Connect your tools" wizard → choose a recipe.
 
 **B. OAuth connect:**
-1. Generate `state` and a PKCE verifier and store them hashed with a 10-minute TTL.
+1. Generate `state` (stored as a SHA-256 hash) and, for PKCE providers, a verifier (stored encrypted), valid for 10 minutes.
 2. Redirect to the provider.
 3. The callback validates `state` and, for Shopify, the shop domain and HMAC.
 4. Exchange the code for tokens.

@@ -311,6 +311,31 @@ export const connections = pgTable(
   ],
 );
 
+/**
+ * One-time tickets for OAuth connects in progress (ADR-027). Deleted when the callback arrives;
+ * leftovers are removed when the company starts its next connect.
+ */
+export const oauthStates = pgTable(
+  'oauth_states',
+  {
+    /** SHA-256 of the state. The raw value only travels in the browser. */
+    stateHash: text('state_hash').primaryKey(),
+    tenantId: tenantId().references(() => tenants.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: text('provider')
+      .notNull()
+      .references(() => providers.code),
+    accountRef: text('account_ref'),
+    /** Envelope-encrypted PKCE verifier, only for providers that use PKCE. */
+    encPkceVerifier: text('enc_pkce_verifier'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('oauth_states_tenant_idx').on(t.tenantId, t.expiresAt)],
+);
+
 /** Envelope-encrypted tokens (ADR-025). The api can write them but cannot read them back. */
 export const connectionCredentials = pgTable(
   'connection_credentials',

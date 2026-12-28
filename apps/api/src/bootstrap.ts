@@ -2,12 +2,15 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { randomUUID } from 'node:crypto';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { Connector } from '@synchub/connector-sdk';
+import { createKeyring } from '@synchub/crypto';
 import { createDb } from '@synchub/db';
 import { createLogger } from '@synchub/observability';
 import { Logger as PinoNestLogger } from 'nestjs-pino';
 import type { DestinationStream } from 'pino';
 import { AppModule } from './app.module';
 import type { ApiConfig } from './config';
+import { createRegistry } from './connections/connector-registry';
 import { createAuth } from './identity/auth';
 import { mountAuthRoutes } from './identity/fastify-auth-route';
 import { registerHttpHardening } from './http-hardening';
@@ -18,7 +21,7 @@ import { buildApiMetrics } from './metrics/metrics';
 export async function createApp(
   config: ApiConfig,
   logDestination?: DestinationStream,
-  overrides: { mailer?: Mailer } = {},
+  overrides: { mailer?: Mailer; connectors?: readonly Connector[] } = {},
 ): Promise<NestFastifyApplication> {
   const logger = createLogger(
     {
@@ -29,6 +32,13 @@ export async function createApp(
     },
     logDestination,
   );
+  // Built before anything else opens: a bad key must stop the boot, not the first connect.
+  const keyring = createKeyring({
+    ENCRYPTION_KEYS: config.ENCRYPTION_KEYS,
+    ENCRYPTION_ACTIVE_KEY_VERSION: String(config.ENCRYPTION_ACTIVE_KEY_VERSION),
+  });
+  // Real connectors are listed here as they are built (Shopify: M2 slice 5).
+  const connectors = createRegistry(overrides.connectors ?? []);
   const metrics = buildApiMetrics(config.SERVICE_NAME);
   // The pool connects lazily, so building the app does not need a reachable database.
   const db = createDb(config.DATABASE_URL);
@@ -63,7 +73,7 @@ export async function createApp(
   mountAuthRoutes(adapter.getInstance(), auth);
 
   const app = await NestFactory.create<NestFastifyApplication>(
-    AppModule.register({ config, logger, metrics, db, auth, mailer }),
+    AppModule.register({ config, logger, metrics, db, auth, mailer, keyring, connectors }),
     adapter,
     { bufferLogs: true },
   );

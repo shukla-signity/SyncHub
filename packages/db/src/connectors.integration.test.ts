@@ -6,6 +6,7 @@ import { ingestConnection, pruneWebhookReceipts } from './lookups';
 import {
   connectionCredentials,
   connections,
+  oauthStates,
   outboxEvents,
   providers,
   rawEvents,
@@ -379,4 +380,39 @@ describe('partition boundaries', () => {
       }
     },
   );
+});
+
+describe('oauth_states', () => {
+  it('is visible only to its own company, cannot be changed, and only the api can use it', async () => {
+    const user = v7();
+    await t.admin.query(`INSERT INTO users (id, name, email) VALUES ($1,'U','oauth-state@x.io')`, [
+      user,
+    ]);
+    const row = {
+      stateHash: 'hash-1',
+      tenantId: A,
+      userId: user,
+      provider: 'shopify',
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+    await withTenant(t.app.db, A, (tx) => tx.insert(oauthStates).values(row));
+
+    expect(await withTenant(t.app.db, B, (tx) => tx.delete(oauthStates).returning())).toEqual([]);
+    expect(
+      await pgError(
+        withTenant(t.app.db, B, (tx) =>
+          tx.insert(oauthStates).values({ ...row, stateHash: 'hash-2' }),
+        ),
+      ),
+    ).toMatch(/row-level security/);
+    expect(
+      await pgError(withTenant(t.app.db, A, (tx) => tx.update(oauthStates).set({ userId: user }))),
+    ).toMatch(/permission denied/);
+    expect(
+      await pgError(withTenant(t.worker.db, A, (tx) => tx.select().from(oauthStates))),
+    ).toMatch(/permission denied/);
+    expect(await withTenant(t.app.db, A, (tx) => tx.delete(oauthStates).returning())).toHaveLength(
+      1,
+    );
+  });
 });

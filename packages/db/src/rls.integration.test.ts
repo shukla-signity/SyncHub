@@ -84,6 +84,7 @@ describe('structure', () => {
       'connections',
       'invitations',
       'memberships',
+      'oauth_states',
       'outbox_events',
       'raw_events',
       'sync_runs',

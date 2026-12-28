@@ -8,6 +8,8 @@ export type ApiMetrics = Metrics & {
   authDenied: Counter<'reason'>;
   /** Business events: tenant_created, member_invited, invite_accepted, api_key_created, api_key_revoked... */
   identityEvents: Counter<'event'>;
+  /** OAuth connects by provider and outcome: started, connected, or an error code. */
+  oauthEvents: Counter<'provider' | 'outcome'>;
 };
 
 export function buildApiMetrics(service: string): ApiMetrics {
@@ -24,5 +26,9 @@ export function buildApiMetrics(service: string): ApiMetrics {
   const identityEvents = metrics.counter('identity_events_total', 'Identity and tenancy events', [
     'event',
   ] as const);
-  return { ...metrics, httpDuration, authDenied, identityEvents };
+  const oauthEvents = metrics.counter('oauth_events_total', 'OAuth connect attempts by outcome', [
+    'provider',
+    'outcome',
+  ] as const);
+  return { ...metrics, httpDuration, authDenied, identityEvents, oauthEvents };
 }
