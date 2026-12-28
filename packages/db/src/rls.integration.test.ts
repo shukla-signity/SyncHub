@@ -54,11 +54,12 @@ beforeAll(async () => {
 afterAll(async () => t?.close());
 
 describe('structure', () => {
-  it('app_rw and worker_rw cannot bypass RLS', async () => {
+  it('no service role can bypass RLS', async () => {
     const { rows } = await t.admin.query(
-      `SELECT rolname, rolbypassrls, rolsuper FROM pg_roles WHERE rolname IN ('app_rw','worker_rw')`,
+      `SELECT rolname, rolbypassrls, rolsuper FROM pg_roles
+       WHERE rolname IN ('app_rw','worker_rw','ingestion_rw','relay_rw')`,
     );
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(4);
     for (const r of rows) expect(r).toMatchObject({ rolbypassrls: false, rolsuper: false });
   });
 
@@ -79,9 +80,17 @@ describe('structure', () => {
     expect(names).toEqual([
       'api_keys',
       'audit_logs',
+      'connection_credentials',
+      'connections',
       'invitations',
       'memberships',
+      'outbox_events',
+      'raw_events',
+      'sync_runs',
+      'sync_state',
       'tenant_settings',
+      'webhook_receipts',
+      'webhook_subscriptions',
     ]);
     for (const r of rows) {
       expect(r.relrowsecurity, r.relname).toBe(true);

@@ -99,3 +99,29 @@ export async function apiKeyByPrefix(db: Runner, prefix: string): Promise<ApiKey
     revokedAt: toDate(r.revoked_at),
   };
 }
+
+export interface IngestConnection {
+  tenantId: string;
+  connectionId: string;
+}
+
+/**
+ * Which company owns a provider account. Call only after the webhook signature is verified.
+ * Null for an unknown, unfinished or disconnected account. Needs the ingestion_rw role.
+ */
+export async function ingestConnection(
+  db: Runner,
+  provider: string,
+  accountRef: string,
+): Promise<IngestConnection | null> {
+  const res = await db.execute(sql`SELECT * FROM ingest_connection(${provider}, ${accountRef})`);
+  const r = res.rows[0];
+  if (!r) return null;
+  return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+}
+
+/** Deletes duplicate-check rows older than 30 days, across tenants. Needs the worker_rw role. */
+export async function pruneWebhookReceipts(db: Runner): Promise<number> {
+  const res = await db.execute(sql`SELECT prune_webhook_receipts() AS n`);
+  return Number(res.rows[0]?.n ?? 0);
+}

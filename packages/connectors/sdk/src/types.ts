@@ -12,7 +12,7 @@ export interface RateLimitPolicy {
 }
 
 export interface ConnectorMeta {
-  /** Stable key, matches providers.key in the DB: 'shopify', 'stripe', … */
+  /** Stable key, matches providers.code in the DB: 'shopify', 'stripe', … */
   provider: string;
   displayName: string;
   /** Pinned provider API version, e.g. '2026-10'. Never "latest". */

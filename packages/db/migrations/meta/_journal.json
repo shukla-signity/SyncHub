@@ -29,6 +29,20 @@
       "when": 1797948062268,
       "tag": "0003_pgbouncer_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798456700336,
+      "tag": "0004_connectors_ingestion",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798456760249,
+      "tag": "0005_connectors_rls_grants",
+      "breakpoints": true
     }
   ]
 }

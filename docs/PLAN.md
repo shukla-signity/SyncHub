@@ -117,14 +117,14 @@ interface Connector {
 |---|---|---|
 | `providers` | code PK, name, api_version, enabled, scopes | Catalog |
 | `connections` | tenant_id, provider, account_ref (shop domain, portal ID), status (connecting/active/needs_reauth/paused/error/disconnected), scopes[], last_synced_at, error_code | UNIQUE(tenant_id, provider, account_ref) |
-| `connection_credentials` | connection_id PK, tenant_id, enc_access_token, enc_refresh_token, enc_data_key, master_key_version, expires_at | Only `worker_rw` and the OAuth path can read it |
+| `connection_credentials` | connection_id PK, tenant_id, enc_access_token, enc_refresh_token, master_key_version, expires_at | Only `worker_rw` can read it; the OAuth path can only write (ADR-026) |
 | `webhook_subscriptions` | tenant_id, connection_id, topic, external_id, address, status, last_verified_at | Audited daily |
 | `sync_state` | tenant_id, connection_id, entity, cursor jsonb, last_full_sync_at, high_watermark | UNIQUE(connection_id, entity) |
 | `sync_runs` | tenant_id, connection_id, kind (backfill/reconcile/resync), entity, status, total, processed, failed, started_at, finished_at | Progress shown in the UI |
 | `oauth_states` | state_hash, tenant_id, user_id, provider, pkce_verifier_enc, expires_at | Or kept in Redis with a TTL |
 
 ### 4.4 Ingestion
-| `raw_events` (partitioned monthly by received_at) | tenant_id, connection_id, provider, provider_event_id, topic, received_at, payload_s3_key, payload_hash, status (received/processed/skipped_stale/failed), processed_at, error; UNIQUE(provider, connection_id, provider_event_id, received_month) |
+| `raw_events` (partitioned monthly by received_at) | tenant_id, connection_id, provider, provider_event_id, topic, received_at, s3_key, payload_hash, status (received/processed/skipped_stale/failed), processed_at, error. Duplicates are checked in `webhook_receipts` (ADR-024, ADR-026) |
 |---|---|
 
 ### 4.5 Unified data
