@@ -351,3 +351,32 @@ describe('raw_events partitions', () => {
     expect(rows[0]!.part).toMatch(/^raw_events_\d{4}_\d{2}$/);
   });
 });
+
+describe('partition boundaries', () => {
+  it.each(['raw_events', 'audit'])(
+    '%s months start at UTC midnight whatever the session time zone',
+    async (prefix) => {
+      const table = prefix === 'audit' ? 'audit_logs' : prefix;
+      const client = await t.admin.connect();
+      try {
+        await client.query(`SET timezone = 'Asia/Kolkata'`);
+        // The first month after the pre-created window, so a shifted boundary would overlap.
+        await client.query(
+          `SELECT ${prefix}_create_partition((date_trunc('month', now() AT TIME ZONE 'UTC') + interval '13 months')::date)`,
+        );
+        await client.query(`SET timezone = 'UTC'`);
+        const { rows } = await client.query<{ bound: string }>(
+          `SELECT pg_get_expr(c.relpartbound, c.oid) AS bound
+           FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+           WHERE i.inhparent = $1::regclass AND c.relname <> $1 || '_default'`,
+          [table],
+        );
+        expect(rows).toHaveLength(14);
+        for (const r of rows) expect(r.bound).toMatch(/-01 00:00:00\+00'.*-01 00:00:00\+00'/);
+      } finally {
+        await client.query('RESET timezone');
+        client.release();
+      }
+    },
+  );
+});
