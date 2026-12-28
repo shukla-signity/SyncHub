@@ -232,3 +232,21 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
 - **Why:** every partial failure (S3 OK/DB fail, commit OK/response lost, concurrent duplicates, month-boundary retries) ends in exactly one stored event, and no 200 is ever sent for an event we could lose.
 - **Alternatives:** enqueue directly from ingestion (Redis down means lost or duplicated events); accept with 200 after the S3 write and ingest later from S3 (faster ack, but needs a reliable S3 scanner and gives no DB-level dedupe at request time); store payloads inline in Postgres as a fallback when S3 is down (more moving parts; provider retries already cover it).
 - **Failure matrix:** 19 cases, in the M2 plan revision and, after slice 6, in PLAN.md §6.
+
+### ADR-025: Secrets are envelope-encrypted with AES-256-GCM and bound to their row
+
+- **Status:** Accepted (2026-12-28). Built in M2 slice 2 (`packages/crypto`, `@synchub/crypto`).
+- **Decision:**
+  - Each secret gets a random 32-byte data key (DEK). The DEK encrypts the secret; a versioned master key encrypts the DEK. Both layers are AES-256-GCM with a random 12-byte IV and a 16-byte tag.
+  - Stored as one string: `v1.<keyVersion>.<wrappedDek>.<dekIv>.<dekTag>.<iv>.<tag>.<ciphertext>` (base64url).
+  - The caller supplies the data layer's AAD, naming the row and column (`tenant:<id>|connection:<id>|access_token`), so a ciphertext copied into another row fails to decrypt. The key layer's AAD holds only the format and key version, so `rewrap()` needs no caller AAD.
+  - Master keys come from `ENCRYPTION_KEYS` (`<version>:<base64>`, comma-separated; `_FILE` supported) and `ENCRYPTION_ACTIVE_KEY_VERSION`. Bad config stops the boot.
+  - Errors are `CryptoError` with no data in the message. A `Keyring` serialises as version numbers only.
+- **Rotation runbook:**
+  1. Add the new key to `ENCRYPTION_KEYS` with a higher version and restart every service (all can now read both).
+  2. Set `ENCRYPTION_ACTIVE_KEY_VERSION` to it and restart (new writes use it).
+  3. `rewrap()` every row where `keyVersionOf()` is older (a job, added when the credentials are stored).
+  4. Only then remove the old key. Keep it in the secret backup for as long as DB backups that need it exist.
+- **Why:** a database dump alone reveals nothing; rotation rewrites 32-byte DEKs, not secrets; a KMS or Vault can replace the master key later.
+- **Alternatives:** `pgcrypto` (the key travels in SQL and can be logged); one key with no envelope (rotation re-encrypts everything, no KMS path); libsodium (extra native dependency); KMS/Vault now (paid, or one more service).
+- **Known limits:** JS strings cannot be wiped from memory; anyone holding both a master key and the DB can read everything; losing every copy of a master key loses those secrets (merchants must reconnect).
