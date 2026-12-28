@@ -9,7 +9,9 @@ describe('route policy: default deny', () => {
     const undeclared: string[] = [];
     for (const controller of CONTROLLERS) {
       for (const name of Object.getOwnPropertyNames(controller.prototype)) {
-        const handler = (controller.prototype as unknown as Record<string, unknown>)[name] as object;
+        const handler = (controller.prototype as unknown as Record<string, unknown>)[
+          name
+        ] as object;
         if (name === 'constructor' || typeof handler !== 'function') continue;
         if (Reflect.getMetadata('path', handler) === undefined) continue; // not a route
         const declared = [IS_PUBLIC, IS_AUTHENTICATED, REQUIRED_PERMISSION].some(
