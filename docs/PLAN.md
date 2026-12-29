@@ -255,7 +255,7 @@ interface Connector {
 | Out-of-order events | `source_updated_at`/version check → skip stale |
 | Backfill vs. webhook race | Same version check; both paths idempotent |
 | DB or queue down at ingestion | S3 write first; return 5xx so the provider retries; alert |
-| Shopify removes failing webhooks (~48 h) | Daily subscription audit and re-register |
+| Shopify removes failing webhooks (8 retries over 4 h) | Frequent subscription audit and re-register, then catch-up reconciliation |
 | Event saved but not published | Transactional outbox |
 | Retry creates a destination duplicate | `entity_links` plus search-before-create plus idempotency keys |
 | Two-way sync echo loop | `last_pushed_hash` echo detection plus per-field source of truth |

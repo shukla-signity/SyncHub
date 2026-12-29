@@ -15,7 +15,7 @@ const PATTERNS: ReadonlyArray<[RegExp, string]> = [
   // Authorization header values: "Bearer abc", "Basic dXNlcjpwYXNz".
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, `$1 ${REDACTED}`],
   // Well-known token prefixes: Shopify, Stripe, Stripe webhook secrets.
-  [/\b(?:shp(?:at|ca|pa|ss)|[sr]k_(?:live|test)|whsec)_[A-Za-z0-9]+/g, REDACTED],
+  [/\b(?:shp[a-z]{2}|[sr]k_(?:live|test)|whsec)_[A-Za-z0-9]+/g, REDACTED],
   // HubSpot private-app tokens: pat-na1-<uuid>.
   [/\bpat-[a-z]{2,3}\d-[0-9a-f-]{36}\b/gi, REDACTED],
   // Key/value pairs in query strings, JSON, form bodies and header dumps.

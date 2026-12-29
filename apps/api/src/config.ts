@@ -1,6 +1,12 @@
 import { baseEnvSchema, loadConfig, z } from '@synchub/config';
 
-export const apiEnvSchema = baseEnvSchema.extend({
+/** Compose passes unset variables as empty strings. */
+const optionalSecret = z
+  .string()
+  .optional()
+  .transform((v) => v || undefined);
+
+const apiVars = baseEnvSchema.extend({
   SERVICE_NAME: z.string().default('api'),
   HOST: z.string().default('0.0.0.0'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -19,6 +25,9 @@ export const apiEnvSchema = baseEnvSchema.extend({
   OAUTH_EXCHANGE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
   SMTP_URL: z.string().url().default('smtp://localhost:1025'),
   MAIL_FROM: z.string().default('SyncHub <no-reply@synchub.local>'),
+  /** The Shopify app's credentials. Without them Shopify cannot be connected. */
+  SHOPIFY_CLIENT_ID: optionalSecret,
+  SHOPIFY_CLIENT_SECRET: optionalSecret,
   INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(72),
   /**
    * Proxies whose X-Forwarded-For is believed (proxy-addr syntax: names or CIDRs, comma-separated).
@@ -38,6 +47,17 @@ export const apiEnvSchema = baseEnvSchema.extend({
   RATE_LIMITS: z.enum(['on', 'off']).default('on'),
   /** Requests per minute per client IP on /v1/* (auth routes have their own, stricter limits). */
   API_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(10).max(100_000).default(300),
+});
+
+export const apiEnvSchema = apiVars.superRefine((v, ctx) => {
+  if (!v.SHOPIFY_CLIENT_ID !== !v.SHOPIFY_CLIENT_SECRET) {
+    const missing = v.SHOPIFY_CLIENT_ID ? 'SHOPIFY_CLIENT_SECRET' : 'SHOPIFY_CLIENT_ID';
+    ctx.addIssue({
+      code: 'custom',
+      path: [missing],
+      message: 'set both Shopify values or neither',
+    });
+  }
 });
 
 export type ApiConfig = z.infer<typeof apiEnvSchema>;

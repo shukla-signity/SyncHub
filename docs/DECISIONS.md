@@ -281,4 +281,19 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - OpenTelemetry recorded query strings, so `code`, `state` and `hmac` are now redacted in spans.
 - **Why:** the api already depends on Postgres and the callback cannot finish without it. Redis would add a dependency and a failure mode for a flow people run a few times a month.
 - **Alternatives:** Redis `GETDEL`; a signed state with no storage (cannot be made one-time); moving a shop to the newest company automatically (any shop staff who can install apps could cut off another company).
-- **To do:** slice 5 adds Shopify to the registry in `bootstrap.ts` and consumes `connection.activated`; slice 8 builds `/integrations` with a message per error code.
+- **To do:** slice 7 consumes `connection.activated` to register webhooks (moved from slice 5, which only added Shopify to the registry: the event needs the outbox relay); slice 8 builds `/integrations` with a message per error code.
+
+### ADR-028: The Shopify connector uses the GraphQL Admin API directly, with expiring tokens
+
+- **Status:** Accepted (2026-12-29). Built in M2 slice 5 (`packages/connectors/shopify`).
+- **Decision:**
+  - A small `fetch` client with zod on every response, GraphQL only, API version pinned to `2026-10`. SyncHub's own API stays REST.
+  - The shop domain is checked again right before it becomes a request host, and redirects are not followed, so the secret and tokens only go to `*.myshopify.com`.
+  - Offline tokens expire (required for apps created since December 2026): access 1 h, refresh 90 days. `refresh()` returns the rotated refresh token; the caller must save the whole result.
+  - Errors come from the GraphQL body as well as the status: `THROTTLED` arrives with HTTP 200 and waits for the missing points; `ACCESS_DENIED` and `invalid_grant` are `auth`; a 403 (flagged shop) is `permanent`.
+  - `register()` lists, creates what is missing, then removes old addresses, so it can be rerun. `revoke()` uninstalls the app.
+  - Webhooks are deduplicated by `X-Shopify-Webhook-Id` (the same across retries), not the event id.
+  - The callback HMAC follows Shopify's `@shopify/shopify-api` (sorted, URL-encoded, hex), because the docs leave the encoding out. Its 90 s `timestamp` check is not copied: our state is already one-time and lasts 10 minutes.
+  - Without `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET` the api still starts and Shopify reports `provider_not_available`.
+- **Alternatives:** `@shopify/shopify-api` (brings its own session and OAuth handling, which we have); the REST Admin API (Shopify's legacy API).
+- **To do:** slice 7 registers webhooks on `connection.activated` and refreshes tokens under a row lock, so two workers cannot rotate at once. The GDPR webhook topics are set in the app configuration (M6).

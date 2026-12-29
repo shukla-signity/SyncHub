@@ -21,6 +21,7 @@
     "@nestjs/platform-fastify": "^12.7.4",
     "@synchub/config": "workspace:*",
     "@synchub/connector-sdk": "workspace:*",
+    "@synchub/connector-shopify": "workspace:*",
     "@synchub/crypto": "workspace:*",
     "@synchub/db": "workspace:*",
     "@synchub/observability": "workspace:*",

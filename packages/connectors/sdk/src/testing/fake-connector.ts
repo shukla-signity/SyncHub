@@ -1,5 +1,6 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { classifyUnknown } from '../classify';
+import { safeEqual } from '../safe-equal';
 import { rawEventSchema, type Connector, type RawEvent, type WebhookSubscription } from '../types';
 
 export const FAKE_PROVIDER = 'fake';
@@ -114,7 +115,7 @@ export function signFakeWebhook(rawBody: Buffer | string, secret = 'fake-webhook
   return createHmac('sha256', secret).update(rawBody).digest('base64');
 }
 
-/** Signs the other callback parameters, sorted by name, the way Shopify does. */
+/** Signs the other callback parameters, sorted by name. Simpler than Shopify, which URL-encodes them first. */
 export function signFakeCallback(
   query: Readonly<Record<string, string>>,
   secret = 'fake-webhook-secret',
@@ -125,11 +126,4 @@ export function signFakeCallback(
     .map((k) => `${k}=${query[k]}`)
     .join('&');
   return createHmac('sha256', secret).update(message).digest('hex');
-}
-
-function safeEqual(given: string, expected: string): boolean {
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  // Length check first: timingSafeEqual throws on unequal lengths.
-  return a.length === b.length && timingSafeEqual(a, b);
 }

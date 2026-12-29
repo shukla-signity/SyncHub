@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { randomUUID } from 'node:crypto';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { Connector } from '@synchub/connector-sdk';
+import { createShopifyConnector } from '@synchub/connector-shopify';
 import { createKeyring } from '@synchub/crypto';
 import { createDb } from '@synchub/db';
 import { createLogger } from '@synchub/observability';
@@ -16,6 +17,12 @@ import { mountAuthRoutes } from './identity/fastify-auth-route';
 import { registerHttpHardening } from './http-hardening';
 import { createSmtpMailer, type Mailer } from './identity/mailer';
 import { buildApiMetrics } from './metrics/metrics';
+
+/** Real connectors, one line each as they are built. One without credentials is left out. */
+function configuredConnectors(config: ApiConfig): Connector[] {
+  const { SHOPIFY_CLIENT_ID: clientId, SHOPIFY_CLIENT_SECRET: clientSecret } = config;
+  return clientId && clientSecret ? [createShopifyConnector({ clientId, clientSecret })] : [];
+}
 
 /** Builds the app without listening, so tests and main share one code path. */
 export async function createApp(
@@ -37,8 +44,7 @@ export async function createApp(
     ENCRYPTION_KEYS: config.ENCRYPTION_KEYS,
     ENCRYPTION_ACTIVE_KEY_VERSION: String(config.ENCRYPTION_ACTIVE_KEY_VERSION),
   });
-  // Real connectors are listed here as they are built (Shopify: M2 slice 5).
-  const connectors = createRegistry(overrides.connectors ?? []);
+  const connectors = createRegistry(overrides.connectors ?? configuredConnectors(config));
   const metrics = buildApiMetrics(config.SERVICE_NAME);
   // The pool connects lazily, so building the app does not need a reachable database.
   const db = createDb(config.DATABASE_URL);
