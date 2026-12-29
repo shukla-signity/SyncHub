@@ -1,13 +1,14 @@
 import { Writable } from 'node:stream';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { ExchangeParams } from '@synchub/connector-sdk';
+import { createShopifyConnector, signCallback } from '@synchub/connector-shopify';
 import { createFakeConnector, signFakeCallback } from '@synchub/connector-sdk/testing';
-import { createKeyring, decrypt } from '@synchub/crypto';
+import { createKeyring, decrypt, tokenAad } from '@synchub/crypto';
 import { connectionCredentials, eq, withTenant } from '@synchub/db';
 import { setupTestDb, type TestDb } from '@synchub/db/test-utils';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/bootstrap';
-import { hashState, tokenAad } from '../src/connections/oauth-state';
+import { hashState } from '../src/connections/oauth-state';
 import { testConfig } from './env';
 
 const ORIGIN = 'http://localhost:3002';
@@ -17,6 +18,14 @@ const EXCHANGE_TIMEOUT_MS = 300;
 
 const fake = createFakeConnector();
 const originalExchange = fake.auth.exchangeCode;
+const SHOP = 'alice-shop.myshopify.com';
+const SHOPIFY_SECRET = 'shopify-app-secret';
+const shopifyFetch = vi.fn<typeof fetch>();
+const shopify = createShopifyConnector({
+  clientId: 'app-id',
+  clientSecret: SHOPIFY_SECRET,
+  fetch: shopifyFetch,
+});
 const logs: string[] = [];
 let db: TestDb;
 let app: NestFastifyApplication;
@@ -130,7 +139,7 @@ beforeAll(async () => {
   });
   app = await createApp(config, stream, {
     mailer: { send: async () => undefined },
-    connectors: [fake],
+    connectors: [fake, shopify],
   });
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
@@ -405,6 +414,75 @@ describe('the provider', () => {
   it('fewer scopes than required: nothing saved', async () => {
     exchange.mockResolvedValue({ tokens: { accessToken: 't', scopes: [] }, accountRef: shop });
     expect(await finish(alice, (await begin(alice, shop)).query)).toBe('error=missing_scopes');
+  });
+});
+
+describe('Shopify', () => {
+  const grant = {
+    access_token: 'shop-access',
+    refresh_token: 'shop-refresh',
+    expires_in: 3600,
+    scope: 'read_orders,read_customers,read_products',
+  };
+  const returns = (body: object) =>
+    shopifyFetch.mockImplementation(async () => new Response(JSON.stringify(body)));
+
+  async function beginShopify(shop = SHOP) {
+    const res = await start(alice, 'alice-shop', 'shopify');
+    expect(res.status).toBe(200);
+    const url = new URL(res.json.url);
+    expect(url.host).toBe(SHOP);
+    const query: Record<string, string> = {
+      code: 'shop-code',
+      shop,
+      state: url.searchParams.get('state')!,
+      timestamp: '1',
+      host: 'YWRtaW4=',
+    };
+    query.hmac = signCallback(query, SHOPIFY_SECRET);
+    return query;
+  }
+  async function finishShopify(query: Record<string, string>) {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/v1/connections/shopify/callback',
+      query,
+      headers: { cookie: alice.cookie },
+    });
+    return new URL(res.headers.location as string).searchParams.toString();
+  }
+
+  beforeEach(() => {
+    shopifyFetch.mockReset();
+  });
+
+  it('refuses a bad signature, another shop and missing scopes, saving nothing', async () => {
+    returns(grant);
+    const forged = await beginShopify();
+    expect(await finishShopify({ ...forged, code: 'swapped' })).toBe('error=invalid_callback');
+    const other = await beginShopify('other-shop.myshopify.com');
+    expect(await finishShopify(other)).toBe('error=invalid_callback');
+    expect(shopifyFetch).not.toHaveBeenCalled();
+
+    returns({ ...grant, scope: 'read_orders' });
+    expect(await finishShopify(await beginShopify())).toBe('error=missing_scopes');
+    expect(await connectionsOf(SHOP)).toEqual([]);
+  });
+
+  it('stores both tokens encrypted, with the expiry', async () => {
+    returns(grant);
+    expect(await finishShopify(await beginShopify())).toBe('connected=shopify');
+
+    const [connection] = await connectionsOf(SHOP);
+    expect(connection).toMatchObject({ status: 'active', tenant_id: alice.tenantId });
+    expect(await tokenOf(alice.tenantId, connection.id)).toBe('shop-access');
+    const { rows } = await db.admin.query(
+      'SELECT enc_refresh_token, expires_at FROM connection_credentials WHERE connection_id = $1',
+      [connection.id],
+    );
+    expect(rows[0].enc_refresh_token).toMatch(/^v1\./);
+    expect(rows[0].enc_refresh_token).not.toContain('shop-refresh');
+    expect(rows[0].expires_at.getTime()).toBeGreaterThan(Date.now());
   });
 });
 

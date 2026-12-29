@@ -8,7 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Connector, ExchangeParams, ExchangeResult } from '@synchub/connector-sdk';
-import { decrypt, encrypt, type Keyring } from '@synchub/crypto';
+import { decrypt, encrypt, type Keyring, tokenAad } from '@synchub/crypto';
 import {
   and,
   connectionCredentials,
@@ -34,7 +34,6 @@ import {
   newState,
   pkceAad,
   STATE_TTL_MS,
-  tokenAad,
 } from './oauth-state';
 
 type OAuthState = typeof oauthStates.$inferSelect;

@@ -13,3 +13,14 @@ describe('encryption keys at boot', () => {
     );
   });
 });
+
+describe('Shopify credentials', () => {
+  it('refuses to start with only one of the two', () => {
+    expect(() => testConfig({ SHOPIFY_CLIENT_ID: 'id' })).toThrow(/SHOPIFY_CLIENT_SECRET/);
+  });
+
+  it('treats empty values, as compose passes them, as not configured', () => {
+    const config = testConfig({ SHOPIFY_CLIENT_ID: '', SHOPIFY_CLIENT_SECRET: '' });
+    expect(config.SHOPIFY_CLIENT_ID).toBeUndefined();
+  });
+});

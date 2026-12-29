@@ -5,6 +5,7 @@ import { MAX_MESSAGE_LENGTH, REDACTED, redact, toSafeCause } from './redact';
 // Fake values, split so secret scanners do not mistake them for real tokens.
 const SECRETS = {
   shopify: 'shpat_' + '0123456789abcdef0123456789abcdef',
+  shopifyRefresh: 'shprt_' + '0123456789abcdef0123456789abcdef',
   stripe: 'sk_live_' + '51HxYzAbCdEfGh',
   whsec: 'whsec_AbC123',
   hubspot: 'pat-na1-' + '12345678-1234-1234-1234-123456789abc',
@@ -15,6 +16,7 @@ describe('redact', () => {
   it.each([
     ['Authorization header', `Authorization: Bearer ${SECRETS.bearer}`, SECRETS.bearer],
     ['Shopify token in prose', `token ${SECRETS.shopify} rejected`, SECRETS.shopify],
+    ['Shopify refresh token', `got ${SECRETS.shopifyRefresh}`, SECRETS.shopifyRefresh],
     ['Stripe key', `Invalid API Key provided: ${SECRETS.stripe}`, SECRETS.stripe],
     ['Stripe webhook secret', `secret=${SECRETS.whsec}`, SECRETS.whsec],
     ['HubSpot PAT', `using ${SECRETS.hubspot}`, SECRETS.hubspot],

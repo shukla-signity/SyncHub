@@ -116,7 +116,11 @@ export interface ConnectorAuth {
   verifyCallback?(params: CallbackParams): boolean;
   /** tokens.scopes must list every scope in meta.scopes that was granted, even if implied. */
   exchangeCode(params: ExchangeParams): Promise<ExchangeResult>;
-  /** Providers without refresh tokens (Shopify offline tokens) return the tokens unchanged. */
+  /**
+   * Swaps the refresh token for new tokens. The provider may rotate the refresh token (Shopify
+   * does), so the caller must save the whole result. Providers whose tokens never expire return
+   * them unchanged.
+   */
   refresh(ctx: ConnectionContext): Promise<TokenSet>;
   revoke(ctx: ConnectionContext): Promise<void>;
 }

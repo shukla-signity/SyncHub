@@ -22,10 +22,3 @@ export function newPkce(): { verifier: string; challenge: string } {
 
 /** Ties an encrypted verifier to its row (ADR-025). */
 export const pkceAad = (stateHash: string) => `oauth_state:${stateHash}|pkce_verifier`;
-
-/** Ties an encrypted token to its row and column. Workers need the same string to decrypt. */
-export const tokenAad = (
-  tenantId: string,
-  connectionId: string,
-  column: 'access_token' | 'refresh_token',
-) => `tenant:${tenantId}|connection:${connectionId}|${column}`;
