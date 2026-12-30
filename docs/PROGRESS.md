@@ -5,7 +5,7 @@
 
 ## 📍 Current focus
 
-**M2 – Connector SDK, OAuth, ingestion: in progress.** M1 is done and merged (PR #3, PR #4). The M2 plan has 8 slices, one per session, each opening with a detailed learning plan (design, alternatives, failure modes, tests): 1 SDK ✅ · 2 crypto ✅ · 3 DB tables + RLS ✅ · 4 OAuth flow ✅ · 5 Shopify connector ✅ (real-store check open) · 6 `apps/ingestion` · 7 outbox relay · 8 Integrations page (owner connects Shopify; Stripe/HubSpot/Sheets/Zendesk shown as "coming"). Branch per slice: `feature/m2-<slice>`.
+**M2 – Connector SDK, OAuth, ingestion: in progress.** M1 is done and merged (PR #3, PR #4). The M2 plan has 8 slices, one per session, each opening with a detailed learning plan (design, alternatives, failure modes, tests): 1 SDK ✅ · 2 crypto ✅ · 3 DB tables + RLS ✅ · 4 OAuth flow ✅ · 5 Shopify connector ✅ (real-store check open) · 6 `apps/ingestion` · 7 outbox relay · 8 Integrations page ✅ (ADR-029). Branch per slice: `feature/m2-<slice>`.
 
 Start the whole stack from the repo root (run `cp .env.example .env` first in a fresh clone): `docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core --profile apps up -d --build`. The web app is on http://localhost:3002, Mailpit on :8025, and the api on :3000. Add `--profile observability` for Grafana on http://localhost:3001. Stop any host `pnpm dev` first, because it also uses 3002. Host ports are set in `.env`; Postgres is on 5442 because 5432 is taken on the dev machine. After the `core` profile is up for the first time, run `pnpm db:migrate` with the `.env` database variables exported (`set -a; . ./.env; set +a`). It sets the role passwords, and the api cannot log in through pgbouncer until then.
 
@@ -13,10 +13,10 @@ Working preference: explain the design, the problem it solves and the alternativ
 
 ## ▶ Next step
 
-1. Commit, push `feature/m2-shopify-connector` and open its PR into `develop` (needs the user's OK).
-2. **Real-store check (slice 5):** follow [runbooks/shopify-setup.md](runbooks/shopify-setup.md) (Partner account, dev store, app, `.env`, migrate, connect, smoke script). Then check that logs and traces hold no code or token.
+1. Commit, push `feature/m2-integrations-page` and open its PR into `develop` (needs the user's OK).
+2. **Real-store check (slice 5):** follow [runbooks/shopify-setup.md](runbooks/shopify-setup.md) and connect from the Integrations page. Then run the smoke script and check that logs and traces hold no code or token.
 3. Slice 7: outbox relay. Start with its learning plan and wait for the go-ahead. It also takes over, from slice 5: register webhooks on `connection.activated`, and refresh expiring Shopify tokens under a row lock.
-4. **Order (ADR-024): 1 ✅ → 2 ✅ → 3 ✅ → 4 ✅ → 5 ✅ → 7 outbox relay → 6 ingestion → 8 Integrations page.**
+4. **Order (ADR-024, ADR-029): 1 ✅ → 2 ✅ → 3 ✅ → 4 ✅ → 5 ✅ → 8 ✅ → 7 outbox relay → 6 ingestion.**
 5. Carried over: a Redis integration test for workers (with slice 6 or 7), and a check of SeaweedFS object-lock support (slice 6).
 
 ## ❓ Open questions
@@ -133,3 +133,4 @@ Working preference: explain the design, the problem it solves and the alternativ
 | 2026-12-28 | feature/m2-db-tables         | Slice 3 built: 9 tables, partitioned `raw_events`, RLS, narrow ingestion and relay roles, one live owner per shop (ADR-026). 41 db + 13 api integration tests green; upgrade checked on a copy of the dev database                                                                                                                                                                                                                                                | Slice 4: OAuth flow                           |
 | 2026-12-28 | feature/m2-oauth             | Slice 4 built: OAuth connect flow, proven with the fake connector (ADR-027). OAuth query parameters are now redacted in traces. 42 db + 44 api integration tests green, direct and through pgbouncer; upgrade checked on a copy of the dev database                                                                                                                                                                                                               | Slice 5: Shopify connector                    |
 | 2026-12-29 | feature/m2-shopify-connector | Slice 5 built: Shopify connector, api registration and config, setup runbook, smoke script; `tokenAad` moved to `packages/crypto`. Closed Q4 (no account yet, runbook added) and Q6 (8 retries over 4 h). Lint, typecheck, unit and 88 integration tests green. Not yet tried against a real store                                                                                                                                                                | Real-store check, then slice 7                |
+| 2026-12-30 | feature/m2-integrations-page | Slice 8 built early (ADR-029): `GET /v1/connections`, Integrations page, nav and dashboard link. Lint, typecheck, 121 web and 50 api integration tests green; 9-check browser journey against Docker with Shopify blocked. Real store not yet tried                                                                                                                                                                                                               | Real-store check, then slice 7                |

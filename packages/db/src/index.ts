@@ -18,4 +18,4 @@ export {
 } from './lookups';
 
 /** Query helpers re-exported so apps use the same drizzle-orm copy as the schema (avoids duplicate-type errors). */
-export { and, desc, eq, gt, isNull, lte, sql } from 'drizzle-orm';
+export { and, asc, desc, eq, gt, isNull, lte, sql } from 'drizzle-orm';

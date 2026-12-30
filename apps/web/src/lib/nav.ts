@@ -10,6 +10,7 @@ export type NavItem = {
 /** The company pages. The api enforces the same permissions; this only hides what would fail. */
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: '/', label: 'Dashboard', permission: null },
+  { href: '/integrations', label: 'Integrations', permission: 'connections:read' },
   { href: '/team', label: 'Team', permission: 'members:read' },
   { href: '/settings/api-keys', label: 'API keys', permission: 'apikeys:read' },
   { href: '/settings/audit-log', label: 'Audit log', permission: 'audit:read' },

@@ -37,20 +37,12 @@ docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compos
 
 ## 3. Connect
 
-The Integrations page comes in slice 8, so start the connect from the browser console on
-`http://localhost:3002`, signed in as an owner with 2FA on:
+1. On `http://localhost:3002`, sign in as an owner or admin with 2FA on.
+2. Open **Integrations** and choose **Connect Shopify store**.
+3. Enter the shop address and choose **Continue to Shopify**, then approve.
 
-```js
-const res = await fetch('/v1/connections/shopify/start', {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ accountRef: '<name>.myshopify.com' }),
-});
-location.href = (await res.json()).url;
-```
-
-Approve in Shopify. You should land on `/integrations?connected=shopify` (a 404 page until slice 8). An
-`?error=<code>` in the address says what went wrong (codes: `apps/api/src/connections/oauth-error.ts`).
+You return to Integrations with "Shopify is connected" and the store listed. A red message says what went
+wrong (the codes are in `apps/api/src/connections/oauth-error.ts`).
 
 ## 4. Check the webhook calls
 

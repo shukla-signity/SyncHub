@@ -343,6 +343,70 @@ describe('who may connect', () => {
   });
 });
 
+describe('listing connections', () => {
+  const list = async (headers: Record<string, string>) => {
+    const res = await app.inject({ method: 'GET', url: '/v1/connections', headers });
+    return { status: res.statusCode, json: res.json(), body: res.body };
+  };
+
+  it('shows the company its connected account, without any token field', async () => {
+    const { query } = await begin(alice, 'listed.fake.example');
+    expect(await finish(alice, query)).toBe('connected=fake');
+
+    const res = await list({ cookie: alice.cookie });
+    expect(res.status).toBe(200);
+    const item = res.json.items.find(
+      (i: { accountRef: string }) => i.accountRef === 'listed.fake.example',
+    );
+    expect(Object.keys(item).sort()).toEqual([
+      'accountRef',
+      'createdAt',
+      'errorCode',
+      'id',
+      'lastSyncedAt',
+      'provider',
+      'status',
+    ]);
+    expect(item).toMatchObject({ provider: 'fake', status: 'active', errorCode: null });
+    expect(res.body).not.toMatch(/token|enc[A-Z_]/);
+  });
+
+  it('never shows another company its connections', async () => {
+    const res = await list({ cookie: bob.cookie });
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(res.json.items)).not.toContain('listed.fake.example');
+  });
+
+  it('marks a tool available only when it is enabled and has a connector', async () => {
+    const availability = async () => {
+      const res = await list({ cookie: alice.cookie });
+      return Object.fromEntries(
+        res.json.providers.map((p: { code: string; available: boolean }) => [p.code, p.available]),
+      );
+    };
+    // stripe has no connector here and is disabled by the seed.
+    expect(await availability()).toMatchObject({ fake: true, shopify: true, stripe: false });
+
+    await db.admin.query(`UPDATE providers SET enabled = true WHERE code = 'stripe'`);
+    expect((await availability()).stripe).toBe(false);
+    await db.admin.query(`UPDATE providers SET enabled = false WHERE code IN ('stripe', 'fake')`);
+    expect((await availability()).fake).toBe(false);
+    await db.admin.query(`UPDATE providers SET enabled = true WHERE code = 'fake'`);
+  });
+
+  it('a viewer may read but not connect, and no session is refused', async () => {
+    const viewer = await owner('viola');
+    await db.admin.query(
+      `UPDATE memberships SET role_id = (SELECT id FROM roles WHERE name = 'viewer')
+       WHERE user_id = $1`,
+      [viewer.userId],
+    );
+    expect((await list({ cookie: viewer.cookie })).status).toBe(200);
+    expect((await start(viewer, 'v.fake.example')).status).toBe(403);
+    expect((await list({})).status).toBe(401);
+  });
+});
+
 describe('start validation', () => {
   it('refuses unknown providers, providers without a connector, and disabled ones', async () => {
     expect((await start(alice, 'a.fake.example', 'nope')).status).toBe(404);

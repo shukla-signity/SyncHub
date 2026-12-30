@@ -1,6 +1,6 @@
 'use client';
 
-import { History, KeyRound, LayoutDashboard, Menu, Users, X } from 'lucide-react';
+import { History, KeyRound, LayoutDashboard, Menu, Plug, Users, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
@@ -16,6 +16,7 @@ const ICONS: Record<
   React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
 > = {
   '/': LayoutDashboard,
+  '/integrations': Plug,
   '/team': Users,
   '/settings/api-keys': KeyRound,
   '/settings/audit-log': History,

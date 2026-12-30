@@ -297,3 +297,13 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - Without `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET` the api still starts and Shopify reports `provider_not_available`.
 - **Alternatives:** `@shopify/shopify-api` (brings its own session and OAuth handling, which we have); the REST Admin API (Shopify's legacy API).
 - **To do:** slice 7 registers webhooks on `connection.activated` and refreshes tokens under a row lock, so two workers cannot rotate at once. The GDPR webhook topics are set in the app configuration (M6).
+
+### ADR-029: The Integrations page comes before the relay and ingestion, without a disconnect button
+
+- **Status:** Accepted (2026-12-30). Built in M2 slice 8 (`apps/web/src/components/integrations`, `GET /v1/connections`).
+- **Decision:**
+  - Slice 8 moves ahead of slices 7 and 6: nobody could connect a tool from the web app, and the page makes the real-store check easy. Changes the order in ADR-024 for slice 8 only; the relay is still built before ingestion.
+  - The api says which tools are available (enabled and with a connector), so the page never offers one that cannot connect.
+  - No disconnect yet. Revoking needs the stored token, which `app_rw` cannot read (ADR-026), so it needs a worker job after slice 7.
+  - The page shows that a store is connected and makes no claim that data is syncing.
+- **Alternatives:** a tool list hard-coded in the web app (would offer Shopify without its credentials); connect from the dashboard (no place for several stores or callback errors).
