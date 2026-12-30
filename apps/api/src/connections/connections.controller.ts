@@ -19,6 +19,7 @@ import { CurrentPrincipal, type Principal, RequirePermission } from '../identity
 import { parse } from '../identity/validation';
 import { METRICS, type ApiMetrics } from '../metrics/metrics';
 import { CallbackRedirectFilter } from './callback-redirect.filter';
+import { ConnectionsService } from './connections.service';
 import { OAuthFlowError } from './oauth-error';
 import { OAuthService } from './oauth.service';
 
@@ -34,7 +35,15 @@ export class ConnectionsController {
     @Inject(API_CONFIG) private readonly config: ApiConfig,
     @Inject(METRICS) private readonly metrics: ApiMetrics,
     private readonly oauth: OAuthService,
+    private readonly connections: ConnectionsService,
   ) {}
+
+  @Get()
+  @Header('cache-control', 'no-store')
+  @RequirePermission('connections:read')
+  list(@CurrentPrincipal() p: Principal) {
+    return this.connections.list(p);
+  }
 
   @Post(':provider/start')
   @HttpCode(200)

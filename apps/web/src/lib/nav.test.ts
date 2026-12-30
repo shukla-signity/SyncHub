@@ -27,10 +27,13 @@ describe('visibleNav', () => {
     expect(labels(['members:write', 'apikeys:write'])).toEqual(['Dashboard']);
   });
 
-  it('owner and admin see everything, viewer sees the team only', () => {
-    expect(labels(['members:read', 'apikeys:read', 'audit:read'])).toHaveLength(4);
+  it('owner and admin see everything, viewer sees integrations and the team', () => {
+    expect(labels(['members:read', 'connections:read', 'apikeys:read', 'audit:read'])).toHaveLength(
+      5,
+    );
     expect(labels(['members:read', 'connections:read', 'data:read'])).toEqual([
       'Dashboard',
+      'Integrations',
       'Team',
     ]);
   });

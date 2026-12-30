@@ -23,6 +23,7 @@ import { AuditController } from './audit/audit.controller';
 import { AuditService } from './audit/audit.service';
 import { ConnectionsController } from './connections/connections.controller';
 import { CONNECTORS, type ConnectorRegistry, KEYRING } from './connections/connector-registry';
+import { ConnectionsService } from './connections/connections.service';
 import { OAuthService } from './connections/oauth.service';
 import type { Auth } from './identity/auth';
 import { AuthGuard } from './identity/auth.guard';
@@ -111,6 +112,7 @@ export class AppModule {
         TenantService,
         AuditService,
         OAuthService,
+        ConnectionsService,
         DbLifecycle,
         DbReadiness,
       ],
