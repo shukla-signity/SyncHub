@@ -33,6 +33,8 @@ export interface TestDb {
   worker: DbHandle;
   ingestion: DbHandle;
   relay: DbHandle;
+  /** The compose Redis. Tests use their own key prefix, so the dev queues are untouched. */
+  redisUrl: string;
   close(): Promise<void>;
 }
 
@@ -74,6 +76,7 @@ export async function setupTestDb(dbName = 'synchub_test'): Promise<TestDb> {
     worker,
     ingestion,
     relay,
+    redisUrl: `redis://127.0.0.1:${dotenv.REDIS_HOST_PORT ?? '6379'}`,
     close: async () => {
       await Promise.all([app.close(), worker.close(), ingestion.close(), relay.close()]);
       await admin.end();

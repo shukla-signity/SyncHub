@@ -122,6 +122,7 @@ export function createWebhooks(clientSecret: string, client: ShopifyClient): Con
   }
 
   return {
+    topics: WEBHOOK_TOPICS,
     list,
     unregister,
 

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { v7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant } from './client';
-import { ingestConnection, pruneWebhookReceipts } from './lookups';
+import { connectionsMissingWebhooks, ingestConnection, pruneWebhookReceipts } from './lookups';
 import {
   connectionCredentials,
   connections,
@@ -291,6 +291,42 @@ describe('ingest_connection', () => {
     expect(await pgError(ingestConnection(t.app.db, 'shopify', SHOP_A))).toMatch(
       /permission denied/,
     );
+  });
+});
+
+describe('connections_missing_webhooks', () => {
+  const ADDRESS = 'https://hooks.example/webhooks/shopify';
+  const found = async () =>
+    (await connectionsMissingWebhooks(t.worker.db, 'shopify', ADDRESS)).map((r) => r.connectionId);
+
+  it('finds active connections of every company until they have a live subscription here', async () => {
+    const [a, b, off] = [v7(), v7(), v7()];
+    await addConnection(A, 'sweep-a.myshopify.com', 'active', a);
+    await addConnection(B, 'sweep-b.myshopify.com', 'active', b);
+    await addConnection(B, 'sweep-off.myshopify.com', 'needs_reauth', off);
+    expect(await found()).toEqual(expect.arrayContaining([a, b]));
+    expect(await found()).not.toContain(off);
+
+    const subscribe = (address: string) =>
+      t.admin.query(
+        `INSERT INTO webhook_subscriptions (id, tenant_id, connection_id, topic, external_id, address)
+         VALUES ($1, $2, $3, 'orders/create', '1', $4)
+         ON CONFLICT (connection_id, topic) DO UPDATE SET address = excluded.address`,
+        [v7(), A, a, address],
+      );
+    await subscribe('https://old.example/webhooks/shopify');
+    expect(await found()).toContain(a);
+    await subscribe(ADDRESS);
+    expect(await found()).not.toContain(a);
+    expect(await found()).toContain(b);
+  });
+
+  it('is only executable by worker_rw', async () => {
+    for (const role of [t.app, t.ingestion, t.relay]) {
+      expect(await pgError(connectionsMissingWebhooks(role.db, 'shopify', ADDRESS))).toMatch(
+        /permission denied/,
+      );
+    }
   });
 });
 

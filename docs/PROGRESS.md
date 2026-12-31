@@ -5,7 +5,7 @@
 
 ## 📍 Current focus
 
-**M2 – Connector SDK, OAuth, ingestion: in progress.** M1 is done and merged (PR #3, PR #4). The M2 plan has 8 slices, one per session, each opening with a detailed learning plan (design, alternatives, failure modes, tests): 1 SDK ✅ · 2 crypto ✅ · 3 DB tables + RLS ✅ · 4 OAuth flow ✅ · 5 Shopify connector ✅ (real-store check open) · 6 `apps/ingestion` · 7 outbox relay · 8 Integrations page ✅ (ADR-029). Branch per slice: `feature/m2-<slice>`.
+**M2 – Connector SDK, OAuth, ingestion: in progress.** M1 is done and merged (PR #3, PR #4). The M2 plan has 8 slices, one per session, each opening with a detailed learning plan (design, alternatives, failure modes, tests): 1 SDK ✅ · 2 crypto ✅ · 3 DB tables + RLS ✅ · 4 OAuth flow ✅ · 5 Shopify connector ✅ (real-store check open) · 6 `apps/ingestion` · 7 outbox relay ✅ · 8 Integrations page ✅ (ADR-029). Branch per slice: `feature/m2-<slice>`.
 
 Start the whole stack from the repo root (run `cp .env.example .env` first in a fresh clone): `docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml --profile core --profile apps up -d --build`. The web app is on http://localhost:3002, Mailpit on :8025, and the api on :3000. Add `--profile observability` for Grafana on http://localhost:3001. Stop any host `pnpm dev` first, because it also uses 3002. Host ports are set in `.env`; Postgres is on 5442 because 5432 is taken on the dev machine. After the `core` profile is up for the first time, run `pnpm db:migrate` with the `.env` database variables exported (`set -a; . ./.env; set +a`). It sets the role passwords, and the api cannot log in through pgbouncer until then.
 
@@ -13,19 +13,26 @@ Working preference: explain the design, the problem it solves and the alternativ
 
 ## ▶ Next step
 
-1. Commit, push `feature/m2-integrations-page` and open its PR into `develop` (needs the user's OK).
+1. Open the PR for `feature/m2-outbox-relay` into `develop` (needs the user's OK). It also carries the docs commit `30187e1`, which missed PR #9.
 2. **Real-store check (slice 5):** follow [runbooks/shopify-setup.md](runbooks/shopify-setup.md) and connect from the Integrations page. Then run the smoke script and check that logs and traces hold no code or token.
-3. Slice 7: outbox relay. Start with its learning plan and wait for the go-ahead. It also takes over, from slice 5: register webhooks on `connection.activated`, and refresh expiring Shopify tokens under a row lock.
-4. **Order (ADR-024, ADR-029): 1 ✅ → 2 ✅ → 3 ✅ → 4 ✅ → 5 ✅ → 8 ✅ → 7 outbox relay → 6 ingestion.**
-5. Carried over: a Redis integration test for workers (with slice 6 or 7), and a check of SeaweedFS object-lock support (slice 6).
+3. Slice 6: `apps/ingestion`. Start with its learning plan and wait for the go-ahead. It sets `INGESTION_PUBLIC_URL`, which turns on webhook registration, and adds a sweep for stuck `raw_events` (ADR-032).
+4. **Order (ADR-024, ADR-029): 1 ✅ → 2 ✅ → 3 ✅ → 4 ✅ → 5 ✅ → 8 ✅ → 7 ✅ → 6 ingestion.**
+5. Small and optional: a disconnect button. Its worker job is now possible.
+6. Carried over: a check of SeaweedFS object-lock support (slice 6).
 
 ## ❓ Open questions
 
 - **Q3:** Staging host: Oracle Cloud Always Free VM, or keep everything local until M3?
+- **Q7 (before M4b):** Which payment reference do Shopify and each gateway both hold? Test with two stores on one account, same order number and amount.
+- **Q8 (before M4b):** Does Razorpay settlement recon accept an OAuth token, and does it need `X-Razorpay-Account`?
+- **Q9 (before M4b):** Are Razorpay payment and dispute webhooks available for accounts connected by OAuth?
+- **Q10 (before M4b):** Which read permissions does a Stripe App need, and how is it tested before publication?
+- **Q11 (before M4a):** What gateway names do real stores show for COD?
 
 ## 🚧 Blockers
 
 - None. Manual task for the repo owner: protect `main` and `develop` in GitHub Settings → Branches (require a PR, block force pushes).
+- Early tasks for the repo owner, because approval may take time: ask Razorpay support about Technology Partner registration, and create a Stripe account for the Stripe App.
 - Env note: Node comes from nvm (`source ~/.nvm/nvm.sh && nvm use`); non-interactive shells don't load it automatically.
 
 ---
@@ -68,7 +75,7 @@ Working preference: explain the design, the problem it solves and the alternativ
 - [x] Tables + RLS: providers, connections, connection_credentials, webhook_subscriptions, sync_state, sync_runs, webhook_receipts, raw_events (partitioned), outbox_events; roles `ingestion_rw` and `relay_rw`; 41 db integration tests (ADR-026)
 - [x] OAuth flow (one-time state in Postgres + PKCE; start and callback endpoints, encrypted token storage, `connection.activated` event; 31 api integration tests; ADR-027)
 - [ ] `apps/ingestion`: HMAC verification, dedupe, MinIO raw store, enqueue
-- [ ] Outbox relay
+- [x] Outbox relay (`apps/outbox-relay`, `packages/queue`), first worker job (`connection.activated`: token refresh under a row lock, webhook setup behind `INGESTION_PUBLIC_URL`) and setup sweep (ADR-032)
 - [x] Shopify connector: auth + webhooks (`@synchub/connector-shopify`: GraphQL 2026-10, expiring tokens, register/verify/parse; mocked tests only, real dev store not yet checked; ADR-028)
 - **Done when:** a Shopify dev store connects and its webhooks land in raw_events.
 
@@ -80,12 +87,18 @@ Working preference: explain the design, the problem it solves and the alternativ
 - [ ] Customer 360 v1 UI (`apps/web`)
 - **Done when:** a 10k-order store backfills and resumes after a kill.
 
-### M4 – Stripe + identity resolution
+### M4 – Payment gateways + identity resolution
 
-- [ ] Stripe connector (payments, refunds, billing_subscriptions)
+Payment gateway design: [spec](superpowers/specs/2026-12-30-payment-gateways-design.md), ADR-031.
+
+- [ ] Gateway tests with test accounts (can run before M3; must pass before M4b)
+- [ ] M4a: gateway detection, COD and method labels, Shopify Payments fees
+- [ ] M4b: Razorpay connector (payments, refunds)
+- [ ] M4b: Stripe connector (payments, refunds, billing_subscriptions)
+- [ ] M4c: payouts, disputes, payment matching and screens
 - [ ] Identity resolution + customer_merge_history + unmerge
 - [ ] Timeline on Customer 360
-- **Done when:** one customer is linked across Shopify and Stripe.
+- **Done when:** one customer is linked across Shopify and Stripe, and two stores sharing one gateway account with the same order numbers get no wrong matches.
 
 ### M5 – Outbound write-back
 
@@ -103,6 +116,7 @@ Working preference: explain the design, the problem it solves and the alternativ
 - [ ] GDPR webhooks + data_requests
 - [ ] k6 load tests, chaos tests, OWASP ZAP
 - [ ] Backups (WAL-G) + restore drill
+- [ ] Shopify app: select **public** distribution (permanent choice, one-time fee) and submit for review (ADR-030)
 - **Done when:** the chaos and load criteria are met and the Shopify app review checklist is passed.
 
 ### M7–M9 (post-MVP)
@@ -134,3 +148,6 @@ Working preference: explain the design, the problem it solves and the alternativ
 | 2026-12-28 | feature/m2-oauth             | Slice 4 built: OAuth connect flow, proven with the fake connector (ADR-027). OAuth query parameters are now redacted in traces. 42 db + 44 api integration tests green, direct and through pgbouncer; upgrade checked on a copy of the dev database                                                                                                                                                                                                               | Slice 5: Shopify connector                    |
 | 2026-12-29 | feature/m2-shopify-connector | Slice 5 built: Shopify connector, api registration and config, setup runbook, smoke script; `tokenAad` moved to `packages/crypto`. Closed Q4 (no account yet, runbook added) and Q6 (8 retries over 4 h). Lint, typecheck, unit and 88 integration tests green. Not yet tried against a real store                                                                                                                                                                | Real-store check, then slice 7                |
 | 2026-12-30 | feature/m2-integrations-page | Slice 8 built early (ADR-029): `GET /v1/connections`, Integrations page, nav and dashboard link. Lint, typecheck, 121 web and 50 api integration tests green; 9-check browser journey against Docker with Shopify blocked. Real store not yet tried                                                                                                                                                                                                               | Real-store check, then slice 7                |
+| 2026-12-30 | feature/m2-integrations-page | Docs only: explained the shared provider app and per-store tokens (`oauth-multi-tenancy.md`, ADR-030)                                                                                                                                                                                                                                                                                                                                                             | Real-store check, then slice 7                |
+| 2026-12-30 | feature/m2-integrations-page | Docs only: designed payment gateways per store, including two stores sharing one account (ADR-031, spec, PLAN §4.5 and M4)                                                                                                                                                                                                                                                                                                                                        | Real-store check, then slice 7                |
+| 2026-12-31 | feature/m2-outbox-relay      | Slice 7 built (ADR-032): `apps/outbox-relay`, `packages/queue`, the `connection.activated` worker with token refresh under a row lock, and a setup sweep. Webhook registration stays off until slice 6. Not tried against a real store                                                                                                                                                                                                                            | Real-store check, then slice 6                |

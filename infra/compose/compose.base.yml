@@ -178,13 +178,45 @@ services:
     image: synchub-workers:dev
     environment:
       REDIS_URL: redis://redis:6379
+      # worker_rw may read stored tokens, but RLS still limits it to one company per transaction.
+      DATABASE_URL: postgres://worker_rw:${WORKER_DB_PASSWORD:?set in .env}@pgbouncer:5432/${POSTGRES_DB:-synchub}
+      # The same keys and Shopify app as the api: workers decrypt and refresh the tokens it stored.
+      ENCRYPTION_KEYS: ${ENCRYPTION_KEYS:?set in .env}
+      ENCRYPTION_ACTIVE_KEY_VERSION: ${ENCRYPTION_ACTIVE_KEY_VERSION:?set in .env}
+      SHOPIFY_CLIENT_ID: ${SHOPIFY_CLIENT_ID:-}
+      SHOPIFY_CLIENT_SECRET: ${SHOPIFY_CLIENT_SECRET:-}
+      # Empty until the ingestion service exists: no webhooks are registered (ADR-032).
+      INGESTION_PUBLIC_URL: ${INGESTION_PUBLIC_URL:-}
       NODE_ENV: ${NODE_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${COMPOSE_OTLP_ENDPOINT-http://alloy:4318}
     networks: [app, data]
     depends_on:
       redis: { condition: service_healthy }
+      pgbouncer: { condition: service_healthy }
     stop_grace_period: 60s
+
+  # Moves domain events from Postgres to Redis (ADR-032). Holds no encryption keys: relay_rw can only
+  # read the outbox and mark rows published.
+  outbox-relay:
+    <<: *common
+    profiles: [apps]
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile
+      args: { APP: outbox-relay, HEALTH_PORT: '3101' }
+    image: synchub-outbox-relay:dev
+    environment:
+      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgres://relay_rw:${RELAY_DB_PASSWORD:?set in .env}@pgbouncer:5432/${POSTGRES_DB:-synchub}
+      NODE_ENV: ${NODE_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${COMPOSE_OTLP_ENDPOINT-http://alloy:4318}
+    networks: [app, data]
+    depends_on:
+      redis: { condition: service_healthy }
+      pgbouncer: { condition: service_healthy }
+    stop_grace_period: 30s
 
   # ---- observability profile: metrics, logs and traces (PLAN section 8) ----
   prometheus:

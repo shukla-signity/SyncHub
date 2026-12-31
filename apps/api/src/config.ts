@@ -1,10 +1,4 @@
-import { baseEnvSchema, loadConfig, z } from '@synchub/config';
-
-/** Compose passes unset variables as empty strings. */
-const optionalSecret = z
-  .string()
-  .optional()
-  .transform((v) => v || undefined);
+import { baseEnvSchema, loadConfig, requireShopifyPair, shopifyVars, z } from '@synchub/config';
 
 const apiVars = baseEnvSchema.extend({
   SERVICE_NAME: z.string().default('api'),
@@ -26,8 +20,7 @@ const apiVars = baseEnvSchema.extend({
   SMTP_URL: z.string().url().default('smtp://localhost:1025'),
   MAIL_FROM: z.string().default('SyncHub <no-reply@synchub.local>'),
   /** The Shopify app's credentials. Without them Shopify cannot be connected. */
-  SHOPIFY_CLIENT_ID: optionalSecret,
-  SHOPIFY_CLIENT_SECRET: optionalSecret,
+  ...shopifyVars,
   INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(72),
   /**
    * Proxies whose X-Forwarded-For is believed (proxy-addr syntax: names or CIDRs, comma-separated).
@@ -49,16 +42,7 @@ const apiVars = baseEnvSchema.extend({
   API_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(10).max(100_000).default(300),
 });
 
-export const apiEnvSchema = apiVars.superRefine((v, ctx) => {
-  if (!v.SHOPIFY_CLIENT_ID !== !v.SHOPIFY_CLIENT_SECRET) {
-    const missing = v.SHOPIFY_CLIENT_ID ? 'SHOPIFY_CLIENT_SECRET' : 'SHOPIFY_CLIENT_ID';
-    ctx.addIssue({
-      code: 'custom',
-      path: [missing],
-      message: 'set both Shopify values or neither',
-    });
-  }
-});
+export const apiEnvSchema = apiVars.superRefine(requireShopifyPair);
 
 export type ApiConfig = z.infer<typeof apiEnvSchema>;
 

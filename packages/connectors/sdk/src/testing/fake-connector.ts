@@ -78,6 +78,7 @@ export function createFakeConnector(opts: FakeConnectorOptions = {}): Connector 
       },
     },
     webhooks: {
+      topics: ['things/create', 'things/update'],
       async register(_ctx, topics, address) {
         maybeFail();
         const created = topics.map((topic) => ({ externalId: String(nextId++), topic, address }));

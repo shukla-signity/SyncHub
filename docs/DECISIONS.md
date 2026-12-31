@@ -307,3 +307,41 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - No disconnect yet. Revoking needs the stored token, which `app_rw` cannot read (ADR-026), so it needs a worker job after slice 7.
   - The page shows that a store is connected and makes no claim that data is syncing.
 - **Alternatives:** a tool list hard-coded in the web app (would offer Shopify without its credentials); connect from the dashboard (no place for several stores or callback errors).
+
+### ADR-030: One shared app per provider; companies do not bring their own credentials
+
+- **Status:** Accepted (2026-12-30). Explained in [oauth-multi-tenancy.md](oauth-multi-tenancy.md).
+- **Decision:** SyncHub registers one app per provider. Its client ID and secret are platform configuration; each connected account gets its own encrypted token.
+- **Why:** customers only approve access and never handle credentials, and there is one secret per provider to protect and rotate.
+- **Consequence:** the production Shopify app needs public distribution, which requires review and cannot be changed after it is selected.
+- **Alternatives:** credentials per company (more setup for customers, more secrets, and webhooks need the company before the signature check). Revisit when a customer requires it.
+
+### ADR-031: Payment gateways are detected from orders, connected separately, and matched by a unique reference
+
+- **Status:** Accepted (2026-12-30). Design only, not built: [payment gateways design](superpowers/specs/2026-12-30-payment-gateways-design.md).
+- **Decision:**
+  - The gateways a store uses are read from its orders, because no list of configured gateways was found in the Shopify API. The owner connects each one, adds one by hand, or skips it.
+  - A gateway account is a normal `connections` row, linked to one or more stores. The link is created from the store saved in the one-time OAuth state, never from the callback URL.
+  - A payment gets a store only through its matched order. Automatic matching needs a unique reference, or the shop domain with an order reference. An order number alone never matches. Amount and time only suggest, and a person confirms.
+  - Anything unclear stays out of every store's totals. The database allows one active match per payment.
+  - `orders`, `order_transactions` and `payments` carry `connection_id`. The idempotency key stays `(tenant_id, source, external_id)`.
+  - COD shows a label and the paid/pending status from Shopify only.
+- **Why:** two stores can share one gateway account and both have order `#1001`. An unassigned payment can be fixed later; a wrongly assigned one gives false numbers.
+- **Consequence:** store sales come from Shopify transactions, so matching affects only gateway fees, refunds, disputes and payout shares.
+- **Open:** which reference Shopify and each gateway share is not confirmed. A test with two stores on one account must pass (at least 95% automatic, zero wrong) before the Razorpay and Stripe connectors are built. If it fails, recommend one gateway account per store.
+- **Alternatives:** the owner picks from a list (misses old gateways); Shopify data only (no Razorpay or Stripe fees, payouts or disputes); one gateway per store (wrong for real stores).
+
+### ADR-032: A polling outbox relay, and connection setup as a repeatable job
+
+- **Status:** Accepted (2026-12-31). Built in M2 slice 7 (`apps/outbox-relay`, `packages/queue`, `apps/workers`).
+- **Decision:**
+  - The relay locks up to 100 unpublished rows with `FOR UPDATE SKIP LOCKED`, adds them to BullMQ and marks them published in one transaction, every second. Delivery is **at least once**: the job ID is the outbox row ID, which removes most duplicates, and handlers must be safe to run twice. Order is not guaranteed, so handlers read current data.
+  - The relay is its own service as `relay_rw`, without encryption keys. One queue, `domain-events`, carries every event type; the worker picks the handler and completes types it does not know.
+  - The relay's Redis client fails fast, and the BullMQ queue is created only after Redis is ready. A `Queue` built while Redis is down never recovers (found by a test).
+  - Tokens are refreshed when needed, 5 minutes before expiry, holding a row lock on `connection_credentials` during the provider call. That code never touches `connections`, because the api locks the two tables in the opposite order.
+  - An `auth` failure sets `needs_reauth` and a `permanent` one sets `error`, unless the connection changed since the job read it (the owner reconnected). Temporary failures leave the status alone.
+  - Webhooks are registered only when `INGESTION_PUBLIC_URL` is set. It stays empty until slice 6, because providers would otherwise call an address that cannot accept them.
+  - A sweep every 15 minutes queues setup for active connections with no live subscription at the current address (`connections_missing_webhooks()`, IDs only, `worker_rw` only). It covers stores connected before slice 6, retries that ran out and jobs lost by Redis.
+- **Why:** an event is saved with the data it describes and survives a crash or outage of Redis, the relay or a worker.
+- **Alternatives:** the api adds to Redis directly (a crash in between loses the event); `LISTEN/NOTIFY` (does not work through pgbouncer transaction pooling and still needs polling); Debezium or Kafka (much more to run); the relay inside `workers` (would sit next to the token keys).
+- **To do:** slice 6 sets `INGESTION_PUBLIC_URL` and needs a similar sweep for `raw_events` stuck in `received`, because Redis can lose its last second of data. M6: refresh idle tokens before their 90 days end, delete old published rows, alert on `outbox_oldest_age_seconds`. A disconnect job can now be built.

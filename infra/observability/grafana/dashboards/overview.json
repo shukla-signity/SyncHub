@@ -33,7 +33,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "up{job=~\"api|workers\"}",
+          "expr": "up{job=~\"api|workers|outbox-relay\"}",
           "legendFormat": "{{job}}"
         }
       ]
@@ -139,7 +139,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{service=~\"api|workers\"}"
+          "expr": "{service=~\"api|workers|outbox-relay\"}"
         }
       ],
       "options": {

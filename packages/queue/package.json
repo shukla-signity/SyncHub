@@ -1,0 +1,21 @@
+{
+  "name": "@synchub/queue",
+  "version": "0.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@synchub/config": "workspace:*",
+    "@synchub/connector-sdk": "workspace:*",
+    "bullmq": "^5.0.0"
+  }
+}
