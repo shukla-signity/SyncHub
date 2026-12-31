@@ -23,6 +23,8 @@ services:
     ports: ['127.0.0.1:3000:3000']
   workers:
     ports: ['127.0.0.1:3100:3100']
+  ingestion:
+    ports: ['127.0.0.1:3200:3200', '127.0.0.1:3201:3201']
   # Stop a host `pnpm dev` (also on 3002) before starting this.
   web:
     ports: ['127.0.0.1:3002:3002']

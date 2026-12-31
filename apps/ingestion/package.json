@@ -1,0 +1,25 @@
+{
+  "name": "@synchub/ingestion",
+  "version": "0.0.0",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src test",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.mts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.0.0",
+    "@synchub/config": "workspace:*",
+    "@synchub/connector-sdk": "workspace:*",
+    "@synchub/connector-shopify": "workspace:*",
+    "@synchub/db": "workspace:*",
+    "@synchub/observability": "workspace:*",
+    "fastify": "^5.12.10",
+    "uuid": "^14.0.3"
+  }
+}

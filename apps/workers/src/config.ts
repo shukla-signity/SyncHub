@@ -18,8 +18,8 @@ export const workersEnvSchema = baseEnvSchema
     ENCRYPTION_ACTIVE_KEY_VERSION: z.coerce.number().int().positive(),
     ...shopifyVars,
     /**
-     * Public https address of the ingestion service. Empty until it exists (slice 6): registering
-     * webhooks earlier would point providers at an address that cannot accept them.
+     * Public https address of the ingestion service. Empty means webhooks are off:
+     * nothing is registered with providers.
      */
     INGESTION_PUBLIC_URL: optionalVar.pipe(z.url({ protocol: /^https$/ }).optional()),
     QUEUE_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(5),

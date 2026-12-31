@@ -27,8 +27,9 @@ SHOPIFY_CLIENT_ID=...
 SHOPIFY_CLIENT_SECRET=...
 ```
 
-`.env` also needs `ENCRYPTION_KEYS`, `ENCRYPTION_ACTIVE_KEY_VERSION`, `INGESTION_DB_PASSWORD` and
-`RELAY_DB_PASSWORD` (dev values are in `.env.example`). Then run the migrations and rebuild:
+`.env` also needs `ENCRYPTION_KEYS`, `ENCRYPTION_ACTIVE_KEY_VERSION`, `INGESTION_DB_PASSWORD`,
+`RELAY_DB_PASSWORD`, `INGESTION_S3_ACCESS_KEY` and `INGESTION_S3_SECRET_KEY` (dev values are in
+`.env.example`). Then run the migrations and rebuild:
 
 ```bash
 set -a; . ./.env; set +a
@@ -57,4 +58,17 @@ cd apps/workers
 node --env-file=../../.env scripts/shopify-smoke.mts <tenant-id> https://example.com/webhooks/shopify
 ```
 
-The access token lasts one hour. Workers refresh it when a job needs it, but no job does until webhooks are on (slice 6), so connect again if it has expired.
+The access token lasts one hour. Workers refresh it when a job needs it, but the smoke script does not. If it has expired, connect again or turn webhooks on first.
+
+## 5. Receive real webhooks
+
+1. Start the tunnel and set `INGESTION_PUBLIC_URL` (see [local-webhooks](local-webhooks.md)).
+2. `docker logs synchub-workers-1` shows "webhooks registered" shortly after the restart.
+3. Change a product in the dev store. `docker logs synchub-ingestion-1` shows "webhook stored", and:
+
+```bash
+docker exec synchub-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -c "SELECT topic, status, received_at FROM raw_events ORDER BY received_at DESC LIMIT 5"'
+```
+
+The status stays `received` until the normalize worker exists (M3).

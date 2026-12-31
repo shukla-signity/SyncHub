@@ -18,7 +18,8 @@ function readDotEnv(): Record<string, string> {
   }
 }
 
-const dotenv = { ...readDotEnv(), ...process.env };
+/** .env with the process environment on top, for tests that need other compose services. */
+export const dotenv: Record<string, string | undefined> = { ...readDotEnv(), ...process.env };
 // Roles are cluster-wide: reuse the dev password so a test run does not lock the dev stack out.
 const APP_PASSWORD = dotenv.APP_DB_PASSWORD ?? 'test-app-password';
 
@@ -32,6 +33,7 @@ export interface TestDb {
   /** The other service roles, for grant and RLS tests. */
   worker: DbHandle;
   ingestion: DbHandle;
+  ingestionUrl: string;
   relay: DbHandle;
   /** The compose Redis. Tests use their own key prefix, so the dev queues are untouched. */
   redisUrl: string;
@@ -67,7 +69,8 @@ export async function setupTestDb(dbName = 'synchub_test'): Promise<TestDb> {
   const appUrl = urlFor('app_rw');
   const app = createDb(appUrl, { max: 4 });
   const worker = createDb(urlFor('worker_rw'), { max: 2 });
-  const ingestion = createDb(urlFor('ingestion_rw'), { max: 4 });
+  const ingestionUrl = urlFor('ingestion_rw');
+  const ingestion = createDb(ingestionUrl, { max: 4 });
   const relay = createDb(urlFor('relay_rw'), { max: 2 });
   return {
     admin,
@@ -75,6 +78,7 @@ export async function setupTestDb(dbName = 'synchub_test'): Promise<TestDb> {
     appUrl,
     worker,
     ingestion,
+    ingestionUrl,
     relay,
     redisUrl: `redis://127.0.0.1:${dotenv.REDIS_HOST_PORT ?? '6379'}`,
     close: async () => {

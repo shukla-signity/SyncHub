@@ -11,7 +11,7 @@ Provider → https://<random>.trycloudflare.com → Cloudflare → tunnel → cl
 ## Start
 
 ```bash
-# api must be running (profiles core + apps). TUNNEL_TARGET defaults to http://api:3000.
+# ingestion must be running (profiles core + apps). TUNNEL_TARGET defaults to http://ingestion:3200.
 docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml \
   --profile core --profile apps --profile tunnel up -d
 
@@ -23,26 +23,33 @@ docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compos
 curl -s https://<url>/healthz
 ```
 
+Then set `INGESTION_PUBLIC_URL=https://<url>` in `.env` and recreate the workers, which register the webhooks
+of every connected store at that address:
+
+```bash
+docker compose --env-file .env -f infra/compose/compose.base.yml -f infra/compose/compose.dev.yml \
+  --profile core --profile apps up -d workers
+```
+
 Stop it when you are done: `docker compose ... --profile tunnel stop cloudflared`.
 
 ## Register the URL with a provider
 
 - **Stripe:** `stripe listen --forward-to localhost:<port>/...` also works without a tunnel; or add the URL as an endpoint in the dashboard (test mode).
-- **Shopify:** set the webhook address in the dev store or app config to `https://<url>/webhooks/shopify` (path is defined in M2).
+- **Shopify:** nothing to do by hand. Workers register `https://<url>/webhooks/shopify` and remove old addresses.
 - **HubSpot:** set the target URL in the developer app's webhook settings.
 
-The random URL changes on every restart, so re-register after restarting. When that gets annoying (Shopify
+The random URL changes on every restart, so update `INGESTION_PUBLIC_URL` and recreate the workers each time. When that gets annoying (Shopify
 app review, staging), switch to a named tunnel with a free Cloudflare account and a domain; the PLAN already
 uses one in front of staging.
 
 ## Rules
 
-1. **Expose one service only.** `TUNNEL_TARGET` must be the ingestion service (from M2), never Grafana, Prometheus or admin routes.
-2. **Signature verification is mandatory.** Anyone who learns the URL can post to it. The ingestion service rejects unsigned or badly signed requests (built in M2).
+1. **Expose one service only.** `TUNNEL_TARGET` must be the ingestion service, never Grafana, Prometheus or admin routes.
+2. **Signature verification is mandatory.** Anyone who learns the URL can post to it. The ingestion service rejects unsigned or badly signed requests.
 3. **Treat the URL as a secret.** Do not commit it or paste it into issues; stop the tunnel when not testing.
 4. **Tokens stay in `.env`** (gitignored), never in compose files.
 
 ## Limits
 
-Quick tunnels have no uptime guarantee and are for development only. Until `apps/ingestion` exists (M2), the tunnel
-can only reach the api (`/healthz`), which proves the path works.
+Quick tunnels have no uptime guarantee and are for development only.
