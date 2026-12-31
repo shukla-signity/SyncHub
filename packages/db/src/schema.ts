@@ -292,6 +292,8 @@ export const connections = pgTable(
       .notNull()
       .default(sql`'{}'::text[]`),
     lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+    /** Last successful OAuth approval. Null until then; `createdAt` never moves on a reconnect. */
+    connectedAt: timestamp('connected_at', { withTimezone: true }),
     errorCode: text('error_code'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

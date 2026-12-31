@@ -209,7 +209,12 @@ export class OAuthService {
           .select({ id: connections.id })
           .from(connections)
           .where(sameAccount);
-        const live = { status: 'active' as const, scopes: tokens.scopes, errorCode: null };
+        const live = {
+          status: 'active' as const,
+          scopes: tokens.scopes,
+          errorCode: null,
+          connectedAt: sql`now()`,
+        };
         const [row] = before
           ? await tx
               .update(connections)

@@ -162,7 +162,10 @@ function ProviderCard({
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{c.accountRef}</p>
                 <p className="text-xs text-muted-foreground">
-                  {statusLabel(c.status)} · {new Date(c.createdAt).toLocaleDateString()}
+                  {statusLabel(c.status)} ·{' '}
+                  {c.connectedAt
+                    ? `Last connected ${new Date(c.connectedAt).toLocaleString()}`
+                    : `Added ${new Date(c.createdAt).toLocaleString()}`}
                 </p>
               </div>
               {canConnect && needsReconnect(c.status) ? (

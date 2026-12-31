@@ -10,6 +10,7 @@ export const connectionSchema = z.object({
   errorCode: z.string().nullable(),
   lastSyncedAt: z.string().nullable(),
   createdAt: z.string(),
+  connectedAt: z.string().nullable(),
 });
 export const providerSchema = z.object({
   code: z.string(),
