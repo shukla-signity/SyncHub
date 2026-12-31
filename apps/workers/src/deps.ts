@@ -9,7 +9,7 @@ export interface WorkerDeps {
   keyring: Keyring;
   /** Connectors by provider code. */
   connectors: ReadonlyMap<string, Connector>;
-  /** Unset until the ingestion service exists: webhook setup is skipped. */
+  /** Public address of the ingestion service. Unset: webhook setup is skipped. */
   ingestionUrl?: string;
   logger: Logger;
 }

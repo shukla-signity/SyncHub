@@ -32,7 +32,8 @@ const store = {
   status: 'active',
   errorCode: null,
   lastSyncedAt: null,
-  createdAt: '2026-12-30T10:00:00.000Z',
+  createdAt: '2026-12-28T10:00:00.000Z',
+  connectedAt: '2026-12-30T10:00:00.000Z',
 };
 
 function respond(items: unknown[] = [], start?: () => unknown) {
@@ -116,6 +117,20 @@ describe('IntegrationsPage', () => {
     expect(screen.queryByRole('button', { name: /Stripe/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Reconnect/ })).toBeNull();
     expect(screen.queryByText(/syncing/i)).toBeNull();
+  });
+
+  it('shows when a store was last connected, not when it was first added', async () => {
+    respond([store]);
+    setup();
+    const when = new Date(store.connectedAt).toLocaleString();
+    expect(await screen.findByText(`Connected · Last connected ${when}`)).toBeTruthy();
+  });
+
+  it('shows the date it was added when it never finished connecting', async () => {
+    respond([{ ...store, status: 'connecting', connectedAt: null }]);
+    setup();
+    const added = new Date(store.createdAt).toLocaleString();
+    expect(await screen.findByText(`Not finished · Added ${added}`)).toBeTruthy();
   });
 
   it('reconnects a store that needs it, using its address', async () => {

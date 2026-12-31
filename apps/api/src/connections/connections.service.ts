@@ -30,6 +30,7 @@ export class ConnectionsService {
           errorCode: connections.errorCode,
           lastSyncedAt: connections.lastSyncedAt,
           createdAt: connections.createdAt,
+          connectedAt: connections.connectedAt,
         })
         .from(connections)
         .orderBy(desc(connections.createdAt)),

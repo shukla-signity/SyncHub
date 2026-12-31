@@ -201,9 +201,9 @@ interface Connector {
 5. If the job is killed, it resumes from the last cursor.
 
 **D. Real-time inbound (core loop):**
-1. Ingestion verifies the HMAC and timestamp window.
-2. It runs `INSERT raw_events ... ON CONFLICT DO NOTHING`; a conflict means a duplicate, which is acknowledged and skipped.
-3. It puts the payload in S3 → enqueues `ingest.<provider>` → returns 200.
+1. Ingestion verifies the signature and finds the connection. An unknown shop is answered with 200 and ignored.
+2. It puts the payload in S3 under a fixed key.
+3. One transaction inserts `webhook_receipts` (a conflict means a duplicate), `raw_events` and `outbox_events`, then it returns 200. The outbox relay queues `raw_event.received` (ADR-024, ADR-033).
 4. The normalize-worker:
    - loads the event, runs `toUnified`,
    - **skips if `source_updated_at` ≤ the stored value** (handles out-of-order events),
@@ -256,10 +256,15 @@ interface Connector {
 ## 6. Failure and edge-case matrix
 | Scenario | Handling |
 |---|---|
-| Duplicate webhook | Unique `provider_event_id` → ack and skip |
+| Duplicate webhook, also at the same moment or in the next month | `webhook_receipts` primary key → 200 and skip |
 | Out-of-order events | `source_updated_at`/version check → skip stale |
 | Backfill vs. webhook race | Same version check; both paths idempotent |
-| DB or queue down at ingestion | S3 write first; return 5xx so the provider retries; alert |
+| S3 or DB down or slow at ingestion | 503 within 3 s, provider retries; the retry overwrites the same S3 object |
+| Ingestion commits but the 200 is lost | The retry finds the receipt → 200, still one event |
+| Queue down at ingestion | No effect: ingestion only writes the outbox, which grows until the relay can publish |
+| Shop disconnects between a delivery and its retry | 200 and ignored; the stored payload stays |
+| Webhook over 10 MB | 413, error log and metric; Shopify may drop the subscription, which the audit restores |
+| Too many webhooks at once | 503 before the body is read |
 | Shopify removes failing webhooks (8 retries over 4 h) | Frequent subscription audit and re-register, then catch-up reconciliation |
 | Event saved but not published | Transactional outbox |
 | Retry creates a destination duplicate | `entity_links` plus search-before-create plus idempotency keys |

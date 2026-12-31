@@ -16,9 +16,18 @@ export interface DbHandle {
 /** Connects with the given URL. The app must use the `app_rw` or `worker_rw` role, never a superuser. */
 export function createDb(
   connectionString: string,
-  opts: { max?: number; onError?: (err: Error) => void } = {},
+  opts: {
+    max?: number;
+    /** Longest wait for a free or new connection. Default: no limit. */
+    acquireTimeoutMs?: number;
+    onError?: (err: Error) => void;
+  } = {},
 ): DbHandle {
-  const pool = new Pool({ connectionString, max: opts.max ?? 10 });
+  const pool = new Pool({
+    connectionString,
+    max: opts.max ?? 10,
+    connectionTimeoutMillis: opts.acquireTimeoutMs,
+  });
   // An idle connection dropped by a Postgres restart emits `error`. Without a listener Node exits;
   // the pool has already removed that connection, and the next query opens a new one.
   pool.on('error', opts.onError ?? (() => undefined));

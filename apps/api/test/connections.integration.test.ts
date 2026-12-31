@@ -97,7 +97,7 @@ const finish = (a: Actor, query: Record<string, string>) => callback({ cookie: a
 const connectionsOf = async (account: string) =>
   (
     await db.admin.query(
-      'SELECT id, tenant_id, status, error_code, scopes FROM connections WHERE account_ref = $1',
+      'SELECT id, tenant_id, status, error_code, scopes, connected_at FROM connections WHERE account_ref = $1',
       [account],
     )
   ).rows;
@@ -216,7 +216,8 @@ describe('a successful connect', () => {
     await finish(alice, (await begin(alice, account, 'first')).query);
     const [first] = await connectionsOf(account);
     await db.admin.query(
-      `UPDATE connections SET status = 'needs_reauth', error_code = 'http_401' WHERE id = $1`,
+      `UPDATE connections SET status = 'needs_reauth', error_code = 'http_401',
+         connected_at = '2026-01-01T00:00:00Z' WHERE id = $1`,
       [first.id],
     );
     await finish(alice, (await begin(alice, account, 'second')).query);
@@ -224,6 +225,8 @@ describe('a successful connect', () => {
       { id: first.id, status: 'active', error_code: null },
     ]);
     expect(await tokenOf(alice.tenantId, first.id)).toBe('fake-token-for-second');
+    const [again] = await connectionsOf(account);
+    expect(again.connected_at.getTime()).toBeGreaterThan(first.connected_at.getTime());
     const { rows } = await db.admin.query(
       'SELECT action FROM audit_logs WHERE target_id = $1 ORDER BY created_at',
       [first.id],
@@ -360,6 +363,7 @@ describe('listing connections', () => {
     );
     expect(Object.keys(item).sort()).toEqual([
       'accountRef',
+      'connectedAt',
       'createdAt',
       'errorCode',
       'id',

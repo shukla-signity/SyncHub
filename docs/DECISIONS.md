@@ -107,7 +107,7 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
 - **Status:** Accepted (2026-12-22)
 - **Decision:** local and self-hosted object storage uses SeaweedFS (Apache 2.0, S3 API). Code uses only the standard S3 API, so R2, B2 or S3 remain drop-in options in staging and prod.
 - **Why:** MinIO's community edition no longer publishes Docker images (Docker Hub and Quay refuse pulls), so we could not run it or receive fixes. SeaweedFS has a maintained image.
-- **Follow-up:** confirm SeaweedFS object-lock support before the M2 audit-log archive; if it lacks it, archive to R2 or B2 instead.
+- **Object lock:** works (tested on 4.59, 2026-12-31). In a bucket created with object lock, deleting a COMPLIANCE-locked version was refused even for the admin key. It must be turned on when the bucket is created, so the audit-log archive needs its own bucket.
 
 ### ADR-014: Grafana Alloy as the single observability collector
 
@@ -220,7 +220,7 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
 
 ### ADR-024: Webhook ingestion answers 200 only after the event is durably stored; Redis stays out of the request path
 
-- **Status:** Accepted (2026-12-28). Designed after the user asked what happens when SeaweedFS, Postgres or Redis is down. Built in M2 slices 3, 6 and 7.
+- **Status:** Accepted (2026-12-28), partly changed by ADR-033: the shop is looked up before the S3 write, nothing is deleted, and the limit is 10 MB. Designed after the user asked what happens when SeaweedFS, Postgres or Redis is down. Built in M2 slices 3, 6 and 7.
 - **Decision:**
   - A webhook is a notification and the provider keeps the data, so **200 only after the event is safely stored, 5xx otherwise** and the provider retries. Outages longer than the provider's retry window are covered by catch-up reconciliation and the webhook subscription audit (M6).
   - Request order: size check (1 MB → 413) → HMAC (401; needs no DB/S3) → S3 PUT under a deterministic key `raw/{provider}/{account_ref}/{yyyy}/{mm}/{provider_event_id}.json` (date from the provider's event timestamp, so retries overwrite the same object) → **one DB transaction**: find connection, insert `webhook_receipts`, insert `raw_events`, insert `outbox_events` → 200. Any dependency failure → 503.
@@ -344,4 +344,23 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
   - A sweep every 15 minutes queues setup for active connections with no live subscription at the current address (`connections_missing_webhooks()`, IDs only, `worker_rw` only). It covers stores connected before slice 6, retries that ran out and jobs lost by Redis.
 - **Why:** an event is saved with the data it describes and survives a crash or outage of Redis, the relay or a worker.
 - **Alternatives:** the api adds to Redis directly (a crash in between loses the event); `LISTEN/NOTIFY` (does not work through pgbouncer transaction pooling and still needs polling); Debezium or Kafka (much more to run); the relay inside `workers` (would sit next to the token keys).
-- **To do:** slice 6 sets `INGESTION_PUBLIC_URL` and needs a similar sweep for `raw_events` stuck in `received`, because Redis can lose its last second of data. M6: refresh idle tokens before their 90 days end, delete old published rows, alert on `outbox_oldest_age_seconds`. A disconnect job can now be built.
+- **To do:** a similar sweep for `raw_events` stuck in `received`, because Redis can lose its last second of data (moved to M3, ADR-033). M6: refresh idle tokens before their 90 days end, delete old published rows, alert on `outbox_oldest_age_seconds`. A disconnect job can now be built.
+
+### ADR-033: Ingestion is a small public service that can only add events
+
+- **Status:** Accepted (2026-12-31). Built in M2 slice 6 (`apps/ingestion`, migration `0009`). Changes ADR-024 where noted.
+- **Decision:**
+  - Order: signature → find the connection → S3 PUT → one transaction (receipt, raw event, outbox row) → 200. Any failure is a 503.
+  - **The connection is found before the S3 write (changes ADR-024).** Unknown shops never reach S3 and nothing is deleted. The old order deleted the object of an ignored webhook; if a shop disconnected between a delivery and its retry, that removed a payload a stored event pointed to.
+  - **Bodies up to 10 MB (was 1 MB).** Shopify counts a 413 as a failure and deletes a subscription after 8 failures in a row, so one large product could stop a shop's product updates. Bodies are read before the signature can be checked, so at most 50 requests run at once and an upload may take 10 s.
+  - Plain Fastify on two ports: 3200 is public (webhooks, `/healthz`), 3201 is internal (`/metrics`, `/healthz`, `/readyz`). The tunnel exposes only 3200.
+  - Limits: 3 s in total, S3 1.5 s, waiting for a database connection 0.5 s, a statement 1 s. The statement limit is set on the `ingestion_rw` role, which works through pgbouncer.
+  - No client-side query timeout. When `pg` gives up on a query inside a transaction, the connection can return to the pool with that transaction open, and the next request could commit a receipt without its event. The 3 s deadline answers 503 instead; late work may still commit, and the retry is then a duplicate.
+  - Ingestion has its own storage key with `Write` on `synchub-raw` only. SeaweedFS ignores environment credentials once it has a config file, so compose writes both keys into one.
+  - **The sweep for stuck `raw_events` moves to M3.** Nothing processes `raw_event.received` before the normalize worker, so every event would look stuck. Until then events stay `received`, and the first sweep picks them up.
+- **Alternatives:** a route in the api (public webhook traffic next to sessions and `app_rw`); NestJS (one route does not need it); answering after the S3 write (needs an S3 scanner and cannot see duplicates on arrival).
+- **Known limits:**
+  - Shopify signs only the body, not the shop, topic or id headers. Someone who captured a delivery could resend it with other headers, so signatures are never logged or stored.
+  - SeaweedFS `Write` includes delete, so a break-in at ingestion could destroy payloads, though not read them.
+  - If the database host disappears without closing its connections, they stay stuck until the operating system gives up. Webhooks get 503 meanwhile.
+- **To do:** M3: the normalize worker, the sweep, and moving the S3 client to a package once workers read payloads. With the disconnect job: act on `app/uninstalled`. M6: remove orphan S3 objects; alert on `too_large` and `unavailable`; accept `shop/redact` for shops that are already disconnected, which are ignored today, **before** the GDPR topics are turned on.

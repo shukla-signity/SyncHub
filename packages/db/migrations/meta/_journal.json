@@ -64,6 +64,20 @@
       "when": 1798694747517,
       "tag": "0008_missing_webhooks",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798698347517,
+      "tag": "0009_ingestion_timeouts",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798712989516,
+      "tag": "0010_connection_connected_at",
+      "breakpoints": true
     }
   ]
 }
