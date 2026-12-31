@@ -330,3 +330,18 @@ Status values: **Accepted**, **Proposed** (still open), **Superseded by ADR-N**.
 - **Consequence:** store sales come from Shopify transactions, so matching affects only gateway fees, refunds, disputes and payout shares.
 - **Open:** which reference Shopify and each gateway share is not confirmed. A test with two stores on one account must pass (at least 95% automatic, zero wrong) before the Razorpay and Stripe connectors are built. If it fails, recommend one gateway account per store.
 - **Alternatives:** the owner picks from a list (misses old gateways); Shopify data only (no Razorpay or Stripe fees, payouts or disputes); one gateway per store (wrong for real stores).
+
+### ADR-032: A polling outbox relay, and connection setup as a repeatable job
+
+- **Status:** Accepted (2026-12-31). Built in M2 slice 7 (`apps/outbox-relay`, `packages/queue`, `apps/workers`).
+- **Decision:**
+  - The relay locks up to 100 unpublished rows with `FOR UPDATE SKIP LOCKED`, adds them to BullMQ and marks them published in one transaction, every second. Delivery is **at least once**: the job ID is the outbox row ID, which removes most duplicates, and handlers must be safe to run twice. Order is not guaranteed, so handlers read current data.
+  - The relay is its own service as `relay_rw`, without encryption keys. One queue, `domain-events`, carries every event type; the worker picks the handler and completes types it does not know.
+  - The relay's Redis client fails fast, and the BullMQ queue is created only after Redis is ready. A `Queue` built while Redis is down never recovers (found by a test).
+  - Tokens are refreshed when needed, 5 minutes before expiry, holding a row lock on `connection_credentials` during the provider call. That code never touches `connections`, because the api locks the two tables in the opposite order.
+  - An `auth` failure sets `needs_reauth` and a `permanent` one sets `error`, unless the connection changed since the job read it (the owner reconnected). Temporary failures leave the status alone.
+  - Webhooks are registered only when `INGESTION_PUBLIC_URL` is set. It stays empty until slice 6, because providers would otherwise call an address that cannot accept them.
+  - A sweep every 15 minutes queues setup for active connections with no live subscription at the current address (`connections_missing_webhooks()`, IDs only, `worker_rw` only). It covers stores connected before slice 6, retries that ran out and jobs lost by Redis.
+- **Why:** an event is saved with the data it describes and survives a crash or outage of Redis, the relay or a worker.
+- **Alternatives:** the api adds to Redis directly (a crash in between loses the event); `LISTEN/NOTIFY` (does not work through pgbouncer transaction pooling and still needs polling); Debezium or Kafka (much more to run); the relay inside `workers` (would sit next to the token keys).
+- **To do:** slice 6 sets `INGESTION_PUBLIC_URL` and needs a similar sweep for `raw_events` stuck in `received`, because Redis can lose its last second of data. M6: refresh idle tokens before their 90 days end, delete old published rows, alert on `outbox_oldest_age_seconds`. A disconnect job can now be built.

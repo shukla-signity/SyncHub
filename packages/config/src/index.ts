@@ -52,4 +52,29 @@ export function loadConfig<S extends z.ZodTypeAny>(
   return result.data;
 }
 
+/** An optional variable. Compose passes unset variables as empty strings, so those count as unset. */
+export const optionalVar = z
+  .string()
+  .optional()
+  .transform((v) => v || undefined);
+
+/** The Shopify app's credentials, for every service that calls Shopify. Both or neither. */
+export const shopifyVars = {
+  SHOPIFY_CLIENT_ID: optionalVar,
+  SHOPIFY_CLIENT_SECRET: optionalVar,
+};
+
+export function requireShopifyPair(
+  v: { SHOPIFY_CLIENT_ID?: string; SHOPIFY_CLIENT_SECRET?: string },
+  ctx: z.RefinementCtx,
+): void {
+  if (!v.SHOPIFY_CLIENT_ID === !v.SHOPIFY_CLIENT_SECRET) return;
+  const missing = v.SHOPIFY_CLIENT_ID ? 'SHOPIFY_CLIENT_SECRET' : 'SHOPIFY_CLIENT_ID';
+  ctx.addIssue({
+    code: 'custom',
+    path: [missing],
+    message: 'set both Shopify values or neither',
+  });
+}
+
 export { z };

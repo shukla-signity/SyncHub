@@ -126,6 +126,8 @@ export interface ConnectorAuth {
 }
 
 export interface ConnectorWebhooks {
+  /** Topics to subscribe to when an account connects. */
+  topics: readonly string[];
   register(
     ctx: ConnectionContext,
     topics: readonly string[],

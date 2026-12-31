@@ -125,3 +125,21 @@ export async function pruneWebhookReceipts(db: Runner): Promise<number> {
   const res = await db.execute(sql`SELECT prune_webhook_receipts() AS n`);
   return Number(res.rows[0]?.n ?? 0);
 }
+
+/**
+ * Active connections with no live webhook subscription at `address`, across tenants, at most 100.
+ * Ids only. Needs the worker_rw role; the work itself still runs inside withTenant.
+ */
+export async function connectionsMissingWebhooks(
+  db: Runner,
+  provider: string,
+  address: string,
+): Promise<IngestConnection[]> {
+  const res = await db.execute(
+    sql`SELECT * FROM connections_missing_webhooks(${provider}, ${address})`,
+  );
+  return res.rows.map((r) => ({
+    tenantId: r.tenant_id as string,
+    connectionId: r.connection_id as string,
+  }));
+}

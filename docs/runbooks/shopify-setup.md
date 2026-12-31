@@ -57,4 +57,4 @@ cd apps/workers
 node --env-file=../../.env scripts/shopify-smoke.mts <tenant-id> https://example.com/webhooks/shopify
 ```
 
-The access token lasts one hour and nothing refreshes it yet (slice 7), so connect again if it has expired.
+The access token lasts one hour. Workers refresh it when a job needs it, but no job does until webhooks are on (slice 6), so connect again if it has expired.
