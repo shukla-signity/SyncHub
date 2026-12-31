@@ -16,7 +16,9 @@ One app serves every company; see [oauth-multi-tenancy](../oauth-multi-tenancy.m
      If a localhost URL is refused, run a tunnel to the web app, use its URL here and set `WEB_ORIGIN` and
      `BETTER_AUTH_URL` to match (see [local-webhooks](local-webhooks.md)).
 5. **Settings → Access requests**: ask for customer and order data, including name, email, phone and
-   address. A dev store needs no review.
+   address. A dev store needs no review. Without this the store still connects, but registering webhooks
+   fails with "not approved to subscribe to webhook topics containing protected customer data" and the
+   connection shows an error. Fix the access, then connect the store again.
 
 ## 2. Configure SyncHub
 
@@ -48,6 +50,10 @@ You return to Integrations with "Shopify is connected" and the store listed. A r
 wrong (the codes are in `apps/api/src/connections/oauth-error.ts`).
 
 ## 4. Check the webhook calls
+
+> **Do not run this against a connected store that receives webhooks.** Registering replaces
+> `products/create` subscriptions at other addresses, and the script then removes its own, so the store is
+> left with none. Use it only before webhooks are turned on. To restore them, connect the store again.
 
 Registers one `products/create` webhook, lists the subscriptions and removes it. It needs the company's id
 (`tenants.id`) and any public https address; nothing is delivered to it.
