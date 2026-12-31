@@ -135,10 +135,15 @@ interface Connector {
 | `customer_merge_history` | tenant_id, winner_id, loser_id, reason, actor (system/user), undone_at |
 | `addresses` | tenant_id, customer_id, type, line1, city, region, postal, country |
 | `products` / `product_variants` | synced columns + title, sku, price_minor, inventory, status |
-| `orders` | synced columns + customer_id, order_number, status, financial_status, fulfillment_status, total_minor, currency, placed_at |
+| `orders` | synced columns + connection_id (the store), customer_id, order_number (display only, not unique across stores), status, financial_status, fulfillment_status, total_minor, currency, placed_at |
 | `order_line_items` | tenant_id, order_id, variant_id, sku, qty, unit_price_minor |
-| `payments` | synced columns + customer_id, order_id, amount_minor, currency, status, method_brand, last4 (no PAN, ever) |
+| `payments` | synced columns + connection_id (the gateway account), gateway, method, customer_id, amount_minor, currency, status, method_brand, last4 (no PAN, ever) |
 | `refunds` | synced columns + payment_id, order_id, amount_minor, reason |
+| `store_gateways` / `store_gateway_links` | gateways a store uses; which gateway connection serves each ([design](superpowers/specs/2026-12-30-payment-gateways-design.md), ADR-031) |
+| `order_transactions` | synced columns + connection_id (the store), order_id, gateway, method, kind, status, amount_minor, currency, payment_ref |
+| `payment_matches` | tenant_id, payment_id, order_id, store connection_id, level, evidence, state, confirmed_by; at most one active match per payment |
+| `balance_entries` | synced columns + connection_id, payment_id, payout_id, gross_minor, fee_minor, tax_minor, net_minor, currency |
+| `payouts` / `disputes` | synced columns + connection_id, amount_minor, currency, status; payouts: bank_reference; disputes: payment_id |
 | `billing_subscriptions` | synced columns (Stripe subscriptions) + customer_id, status, mrr_minor |
 | `tickets` / `ticket_messages` | synced columns + customer_id, subject, status, priority, channel; messages: author_type, body_enc |
 | `crm_deals` | synced columns + customer_id, stage, amount_minor |
@@ -501,7 +506,7 @@ synchub/
 | M1 | Tenancy and auth: tenants, users, memberships, RBAC, RLS, audit_logs, API keys | Tenant-isolation suite passes |
 | M2 | Connector SDK + credentials (app-level envelope encryption) + OAuth flow + webhook ingestion + raw_events + outbox | A Shopify dev store connects; webhooks land in raw_events |
 | M3 | Shopify backfill + normalize → customers, products, orders; sync_state/sync_runs; Customer 360 v1 | 10k-order store backfills and resumes after a kill |
-| M4 | Stripe connector + identity resolution + timeline | One customer is linked across Shopify and Stripe |
+| M4 | Payment gateways per store (M4a detection, COD and method labels · M4b Razorpay and Stripe connectors · M4c payouts, disputes, matching) + identity resolution + timeline | One customer is linked across Shopify and Stripe; two stores sharing one gateway account, with the same order numbers, get no wrong matches |
 | M5 | Outbound: HubSpot + Sheets, entity_links, field mappings UI, sync log, DLQ + replay, echo detection | Order → HubSpot deal + Sheet row in under 60 s, no duplicates on retry |
 | M6 | Hardening: reconciliation, webhook audit, token refresh, circuit breakers, alerts, SLO dashboards, GDPR webhooks, load and chaos tests | Chaos/load test criteria met; Shopify app review checklist passed |
 | **MVP launch** | Beta with 3–5 pilot tenants | |

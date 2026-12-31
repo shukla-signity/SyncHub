@@ -22,10 +22,16 @@ Working preference: explain the design, the problem it solves and the alternativ
 ## ❓ Open questions
 
 - **Q3:** Staging host: Oracle Cloud Always Free VM, or keep everything local until M3?
+- **Q7 (before M4b):** Which payment reference do Shopify and each gateway both hold? Test with two stores on one account, same order number and amount.
+- **Q8 (before M4b):** Does Razorpay settlement recon accept an OAuth token, and does it need `X-Razorpay-Account`?
+- **Q9 (before M4b):** Are Razorpay payment and dispute webhooks available for accounts connected by OAuth?
+- **Q10 (before M4b):** Which read permissions does a Stripe App need, and how is it tested before publication?
+- **Q11 (before M4a):** What gateway names do real stores show for COD?
 
 ## 🚧 Blockers
 
 - None. Manual task for the repo owner: protect `main` and `develop` in GitHub Settings → Branches (require a PR, block force pushes).
+- Early tasks for the repo owner, because approval may take time: ask Razorpay support about Technology Partner registration, and create a Stripe account for the Stripe App.
 - Env note: Node comes from nvm (`source ~/.nvm/nvm.sh && nvm use`); non-interactive shells don't load it automatically.
 
 ---
@@ -80,12 +86,18 @@ Working preference: explain the design, the problem it solves and the alternativ
 - [ ] Customer 360 v1 UI (`apps/web`)
 - **Done when:** a 10k-order store backfills and resumes after a kill.
 
-### M4 – Stripe + identity resolution
+### M4 – Payment gateways + identity resolution
 
-- [ ] Stripe connector (payments, refunds, billing_subscriptions)
+Payment gateway design: [spec](superpowers/specs/2026-12-30-payment-gateways-design.md), ADR-031.
+
+- [ ] Gateway tests with test accounts (can run before M3; must pass before M4b)
+- [ ] M4a: gateway detection, COD and method labels, Shopify Payments fees
+- [ ] M4b: Razorpay connector (payments, refunds)
+- [ ] M4b: Stripe connector (payments, refunds, billing_subscriptions)
+- [ ] M4c: payouts, disputes, payment matching and screens
 - [ ] Identity resolution + customer_merge_history + unmerge
 - [ ] Timeline on Customer 360
-- **Done when:** one customer is linked across Shopify and Stripe.
+- **Done when:** one customer is linked across Shopify and Stripe, and two stores sharing one gateway account with the same order numbers get no wrong matches.
 
 ### M5 – Outbound write-back
 
@@ -103,6 +115,7 @@ Working preference: explain the design, the problem it solves and the alternativ
 - [ ] GDPR webhooks + data_requests
 - [ ] k6 load tests, chaos tests, OWASP ZAP
 - [ ] Backups (WAL-G) + restore drill
+- [ ] Shopify app: select **public** distribution (permanent choice, one-time fee) and submit for review (ADR-030)
 - **Done when:** the chaos and load criteria are met and the Shopify app review checklist is passed.
 
 ### M7–M9 (post-MVP)
@@ -134,3 +147,5 @@ Working preference: explain the design, the problem it solves and the alternativ
 | 2026-12-28 | feature/m2-oauth             | Slice 4 built: OAuth connect flow, proven with the fake connector (ADR-027). OAuth query parameters are now redacted in traces. 42 db + 44 api integration tests green, direct and through pgbouncer; upgrade checked on a copy of the dev database                                                                                                                                                                                                               | Slice 5: Shopify connector                    |
 | 2026-12-29 | feature/m2-shopify-connector | Slice 5 built: Shopify connector, api registration and config, setup runbook, smoke script; `tokenAad` moved to `packages/crypto`. Closed Q4 (no account yet, runbook added) and Q6 (8 retries over 4 h). Lint, typecheck, unit and 88 integration tests green. Not yet tried against a real store                                                                                                                                                                | Real-store check, then slice 7                |
 | 2026-12-30 | feature/m2-integrations-page | Slice 8 built early (ADR-029): `GET /v1/connections`, Integrations page, nav and dashboard link. Lint, typecheck, 121 web and 50 api integration tests green; 9-check browser journey against Docker with Shopify blocked. Real store not yet tried                                                                                                                                                                                                               | Real-store check, then slice 7                |
+| 2026-12-30 | feature/m2-integrations-page | Docs only: explained the shared provider app and per-store tokens (`oauth-multi-tenancy.md`, ADR-030)                                                                                                                                                                                                                                                                                                                                                             | Real-store check, then slice 7                |
+| 2026-12-30 | feature/m2-integrations-page | Docs only: designed payment gateways per store, including two stores sharing one account (ADR-031, spec, PLAN §4.5 and M4)                                                                                                                                                                                                                                                                                                                                        | Real-store check, then slice 7                |
